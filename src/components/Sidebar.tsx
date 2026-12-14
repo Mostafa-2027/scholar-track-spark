@@ -1,8 +1,8 @@
 import type { Profile, Stats } from '../lib/types';
 import type { ReactNode } from 'react';
-import { Heart, User, BookOpen, AlertTriangle, Timer, LogOut, Clock, CheckCircle2, Target, Lightbulb } from 'lucide-react';
+import { Heart, User, BookOpen, AlertTriangle, Timer, LogOut, Clock, CheckCircle2, Target, Lightbulb, Award } from 'lucide-react';
 
-export type Tab = 'profile' | 'subjects' | 'mistakes' | 'ideas' | 'timer';
+export type Tab = 'profile' | 'subjects' | 'mistakes' | 'ideas' | 'timer' | 'achievements';
 
 interface Props {
   profile: Profile;
@@ -22,6 +22,7 @@ export default function Sidebar({ profile, stats, tab, onTab, onDonate, onLogout
     { id: 'subjects', label: 'موادي', icon: BookOpen },
     { id: 'mistakes', label: 'أخطائي', icon: AlertTriangle },
     { id: 'ideas', label: 'أفكاري 💡', icon: Lightbulb },
+    { id: 'achievements', label: 'إنجازاتي 🏅', icon: Award },
     { id: 'timer', label: 'المؤقت', icon: Timer },
   ];
 

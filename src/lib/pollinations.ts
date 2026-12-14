@@ -63,7 +63,7 @@ export function parseEnglishQuiz(content: string, count: QuizCount): QuizQuestio
   }
 
   return rawQuestions.map((value): QuizQuestion => {
-    if (!isRecord(value) || !hasExactKeys(value, ['question', 'options', 'correctIndex', 'explanation', 'idea'])) {
+    if (!isRecord(value) || !(hasExactKeys(value, ['question', 'options', 'correctIndex', 'explanation', 'idea']) || hasExactKeys(value, ['question', 'options', 'correctIndex', 'explanation', 'idea', 'optionFeedback']))) {
       throw new Error('أحد الأسئلة لا يطابق الصيغة المطلوبة. حاول مرة أخرى.');
     }
     const question = value['question'];
@@ -71,6 +71,10 @@ export function parseEnglishQuiz(content: string, count: QuizCount): QuizQuestio
     const correctIndex = value['correctIndex'];
     const explanation = value['explanation'];
     const idea = value['idea'];
+    const optionFeedback = value['optionFeedback'];
+    if (optionFeedback !== undefined && (!Array.isArray(optionFeedback) || optionFeedback.length !== 4 || optionFeedback.some((reason) => typeof reason !== 'string' || !reason.trim()))) {
+      throw new Error('تحليل الاختيارات يجب أن يحتوي 4 أسباب. حاول مرة أخرى.');
+    }
     if (typeof question !== 'string' || !question.trim()) throw new Error('يوجد سؤال بلا نص. حاول مرة أخرى.');
     if (!Array.isArray(options) || options.length !== 4 || options.some((option) => typeof option !== 'string' || !option.trim())) {
       throw new Error('كل سؤال يجب أن يحتوي 4 اختيارات مكتوبة. حاول مرة أخرى.');
@@ -87,6 +91,7 @@ export function parseEnglishQuiz(content: string, count: QuizCount): QuizQuestio
       answer: correctIndex as number,
       why: explanation.trim(),
       idea: idea.trim(),
+      ...(Array.isArray(optionFeedback) ? { optionFeedback: optionFeedback as string[] } : {}),
     };
   });
 }
@@ -146,12 +151,13 @@ export async function explainEnglishText(raw: string): Promise<string> {
 export async function generateEnglishQuiz({ topic, content, count, previousMistakes }: QuizInput): Promise<QuizQuestion[]> {
   const reviewCount = reviewQuestionCount(count, previousMistakes.length > 0);
   const system = `أنت واضع امتحانات لغة إنجليزية لمنهج مصر 2027 لطلاب علمي رياضة في تالتة ثانوي.
-أجب بكائن JSON صارم فقط دون Markdown أو أي نص خارج الأقواس: {"questions":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"...","idea":"..."}]}.
+أجب بكائن JSON صارم فقط دون Markdown أو أي نص خارج الأقواس: {"questions":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"...","idea":"...","optionFeedback":["...","...","...","..."]}]}.
 أنشئ ${count} أسئلة اختيار من متعدد بالضبط عن «${topic}».
 ${reviewCount > 0 ? `أول ${reviewCount} أسئلة يجب أن تختبر أفكار الأخطاء السابقة المرفقة بصياغة وأمثلة جديدة تمامًا، وليس إعادة نفس الأسئلة. باقي ${count - reviewCount} أسئلة وتريكات جديدة تمامًا.` : 'كل الأسئلة جديدة ومتنوعة بين القاعدة والتطبيق والتريكات.'}
 كل سؤال بالإنجليزية وله 4 اختيارات قصيرة فقط، وcorrectIndex عدد صحيح من 0 إلى 3.
 explanation: تعليل عربي موجز لسبب صحة الإجابة في جملة واحدة. idea: القاعدة أو الفكرة العربية المستفادة في جملة قصيرة قابلة للمراجعة قبل الامتحان.
-اجعل كل سؤال موجزًا حتى تكتمل جميع الأسئلة، والتزم بالمفاتيح الخمسة فقط داخل كل سؤال.`;
+optionFeedback: مصفوفة 4 جمل عربية مرتبة حسب الاختيارات. لكل اختيار خاطئ وضح سبب خطأ هذا الاختيار فقط دون ذكر أو تلميح للإجابة الصحيحة أو كتابة الصيغة البديلة الصحيحة. للاختيار الصحيح اكتب جملة تأكيد موجزة.
+اجعل كل سؤال موجزًا حتى تكتمل جميع الأسئلة، والتزم بالمفاتيح الستة فقط داخل كل سؤال.`;
   const user = `الموضوع: ${topic}\nالمحتوى المرجعي:\n${content.slice(0, MAX_SOURCE_CHARACTERS)}\nالأخطاء السابقة المطلوب إعادة اختبار أفكارها بصياغة جديدة:\n${JSON.stringify(previousMistakes.slice(0, 8))}`;
   return parseEnglishQuiz(await requestContent(system, user), count);
 }

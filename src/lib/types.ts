@@ -36,12 +36,23 @@ export interface WrongEntry {
   correctIndex?: number;
   chosenIndex?: number;
   idea?: string;
+  optionFeedback?: string[];
 }
 
 export interface Stats {
   studyMinutes: number;
   lessonsDone: number;
   quizScores: number[]; // percentages
+  daily?: Record<string, DailyProgress>;
+}
+
+export interface DailyProgress {
+  studyMinutes: number;
+  attempts: number;
+  correct: number;
+  lessons: number;
+  ideas: number;
+  level: string;
 }
 
 export interface IdeaEntry {
@@ -51,6 +62,8 @@ export interface IdeaEntry {
   idea: string;
   sourceQuestion: string;
   date: number;
+  mastered?: boolean;
+  masteredAt?: number;
 }
 
 export interface AppData {

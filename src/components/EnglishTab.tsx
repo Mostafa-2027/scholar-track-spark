@@ -8,6 +8,8 @@ import { ENGLISH_TENSES, type TenseLesson } from '../lib/english';
 import { explainEnglishText, generateEnglishQuiz, type QuizCount } from '../lib/pollinations';
 import type { QuizQuestion } from '../lib/quiz';
 import EnglishQuiz from './EnglishQuiz';
+import ProficiencyPanel from './ProficiencyPanel';
+import { dailyEntry, recordAnswer, reviewableMistakes } from '@/lib/progress';
 
 interface Props {
   data: AppData;
@@ -49,12 +51,13 @@ export default function EnglishTab({ data, mutate }: Props) {
       if (existing) Object.assign(existing, entry, { date: now });
       else draft.mistakes.unshift({ ...entry, id: crypto.randomUUID(), date: now, resolved: false });
 
-      if (entry.idea && !draft.ideas.some((idea) => idea.subject === entry.subject && idea.idea === entry.idea)) {
+      const ideaText = entry.idea || entry.why;
+      if (!draft.ideas.some((idea) => idea.subject === entry.subject && idea.idea === ideaText)) {
         draft.ideas.unshift({
           id: crypto.randomUUID(),
           subject: entry.subject,
           lesson: entry.lesson,
-          idea: entry.idea,
+          idea: ideaText,
           sourceQuestion: entry.question,
           date: now,
         });
@@ -66,9 +69,10 @@ export default function EnglishTab({ data, mutate }: Props) {
     if (!quizSource) return;
     mutate((draft) => {
       draft.stats.quizScores = [...draft.stats.quizScores, percentage].slice(-50);
-      if (percentage >= 60) {
+      if (percentage >= 60 && !draft.doneLessons[`English::${quizSource.topic}`]) {
         draft.doneLessons[`English::${quizSource.topic}`] = true;
         draft.stats.lessonsDone = Object.keys(draft.doneLessons).length;
+        dailyEntry(draft).lessons += 1;
       }
     });
   };
@@ -85,8 +89,7 @@ export default function EnglishTab({ data, mutate }: Props) {
     setQuestions(null);
     setBusy('quiz');
     setError('');
-    const previousMistakes = data.mistakes
-      .filter((mistake) => mistake.subject === 'English' && mistake.lesson === quizSource.topic)
+    const previousMistakes = reviewableMistakes(data, quizSource.topic)
       .slice(0, 8)
       .map((mistake) => ({
         question: mistake.question,
@@ -125,6 +128,7 @@ export default function EnglishTab({ data, mutate }: Props) {
         questions={questions}
         topic={quizSource.topic}
         onMistake={addMistake}
+        onAnswer={(correct) => mutate((draft) => recordAnswer(draft, correct))}
         onFinish={finishQuiz}
         onExit={() => setQuestions(null)}
         onRestart={() => startQuizRequest(quizCount)}
@@ -135,7 +139,8 @@ export default function EnglishTab({ data, mutate }: Props) {
   if (screen === 'subjects') {
     const completed = ENGLISH_TENSES.filter((tense) => data.doneLessons[`English::${tense.name}`]).length;
     return (
-      <div className="animate-fade-up">
+      <div className="space-y-6 animate-fade-up">
+        <ProficiencyPanel data={data} />
         <div className="mb-7">
           <p className="mb-2 text-sm font-bold text-brand-300">منهجك يبدأ من هنا</p>
           <h2 className="font-display text-3xl font-bold">موادي</h2>
@@ -166,6 +171,7 @@ export default function EnglishTab({ data, mutate }: Props) {
 
   return (
     <div className="space-y-6 animate-fade-up">
+      <ProficiencyPanel data={data} />
       <button onClick={() => { setScreen('subjects'); setSelectedTense(null); }} className="btn-ghost text-sm"><ChevronLeft className="h-4 w-4" /> موادي</button>
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
