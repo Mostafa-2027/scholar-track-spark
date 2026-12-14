@@ -131,7 +131,7 @@ export default function TimerTab({ onSessionMinutes }: Props) {
 
       <div className="card p-5 mt-5 text-sm text-slate-400 leading-relaxed">
         <strong className="text-slate-200 block mb-1">نصيحة</strong>
-        أثناء فترة التركيز، ضع هاتفك بعيدًا وافتح درسًا من «دروسي». عند انتهاء المدة سيصلك تنبيه صوتي متكرر يخبرك بالانتقال للراحة — ثم ينبهك صوت مختلف للعودة للمذاكرة.
+        أثناء فترة التركيز، ضع هاتفك بعيدًا وافتح English من «موادي». عند انتهاء المدة سيصلك تنبيه صوتي متكرر يخبرك بالانتقال للراحة — ثم ينبهك صوت مختلف للعودة للمذاكرة.
       </div>
     </div>
   );

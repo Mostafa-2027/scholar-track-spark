@@ -7,6 +7,7 @@ export interface QuizQuestion {
   options: string[];
   answer: number;
   why: string;
+  idea?: string;
 }
 
 const shuffle = <T,>(arr: T[]): T[] => {
@@ -262,5 +263,6 @@ export function buildWrongEntry(
     options: [...question.options],
     correctIndex: question.answer,
     chosenIndex: chosenIdx,
+    idea: question.idea,
   };
 }

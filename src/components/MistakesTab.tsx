@@ -1,5 +1,5 @@
 import type { WrongEntry } from '../lib/types';
-import { RotateCcw, Trash2, CheckCircle2, ChevronDown, ChevronUp, XCircle } from 'lucide-react';
+import { BookOpen, RotateCcw, Trash2, CheckCircle2, ChevronDown, ChevronUp, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { getAnswerFeedback } from '../lib/feedback';
 
@@ -18,6 +18,10 @@ export default function MistakesTab({ mistakes, onResolve, onRetryWrong, onDelet
 
   const active = mistakes.filter((m) => !m.resolved);
   const shown = showResolved ? mistakes : mistakes.filter((m) => !m.resolved || recentlyResolved.includes(m.id));
+  const grouped = shown.reduce<Record<string, WrongEntry[]>>((groups, mistake) => {
+    (groups[mistake.subject] ||= []).push(mistake);
+    return groups;
+  }, {});
 
   const resolve = (id: string) => {
     setRecentlyResolved((ids) => (ids.includes(id) ? ids : [...ids, id]));
@@ -52,18 +56,29 @@ export default function MistakesTab({ mistakes, onResolve, onRetryWrong, onDelet
           <p className="text-slate-500 text-sm mt-1">أي إجابة غلط في الاختبارات بتتحفظ هنا تلقائيًا مع اختياراتها وفكرة حلها.</p>
         </div>
       ) : (
-        <div className="space-y-3">
-          {shown.map((m) => (
-            <MistakeCard
-              key={m.id}
-              mistake={m}
-              isOpen={open === m.id}
-              keepVisible={recentlyResolved.includes(m.id)}
-              onToggle={() => setOpen(open === m.id ? null : m.id)}
-              onResolve={() => resolve(m.id)}
-              onRetryWrong={(chosenIndex) => onRetryWrong(m.id, chosenIndex)}
-              onDelete={() => onDelete(m.id)}
-            />
+        <div className="space-y-7">
+          {Object.entries(grouped).map(([subject, items]) => (
+            <section key={subject}>
+              <div className="mb-3 flex items-center gap-2">
+                <BookOpen className="h-5 w-5 text-emerald-400" />
+                <h3 className="font-display text-lg font-bold" dir="ltr">{subject}</h3>
+                <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-bold text-emerald-300">{items.length} خطأ</span>
+              </div>
+              <div className="space-y-3">
+                {items.map((m) => (
+                  <MistakeCard
+                    key={m.id}
+                    mistake={m}
+                    isOpen={open === m.id}
+                    keepVisible={recentlyResolved.includes(m.id)}
+                    onToggle={() => setOpen(open === m.id ? null : m.id)}
+                    onResolve={() => resolve(m.id)}
+                    onRetryWrong={(chosenIndex) => onRetryWrong(m.id, chosenIndex)}
+                    onDelete={() => onDelete(m.id)}
+                  />
+                ))}
+              </div>
+            </section>
           ))}
         </div>
       )}
@@ -134,6 +149,15 @@ function MistakeCard({
         <div className="px-5 pb-5 animate-fade-in space-y-3">
           {canRetake ? (
             <>
+              <details className="rounded-xl border border-night-700 bg-night-800/40 p-3.5 text-sm">
+                <summary className="cursor-pointer font-bold text-slate-300">بيانات الخطأ والتحليل المحفوظ</summary>
+                <div className="mt-3 space-y-2 leading-7">
+                  <p className="text-rose-300"><strong>إجابتك: </strong>{m.chosen}</p>
+                  <p className="text-emerald-300"><strong>الإجابة الصحيحة: </strong>{m.correct}</p>
+                  <p className="text-amber-200"><strong>تحليل الخطأ: </strong>{m.why}</p>
+                  {m.idea && <p className="text-slate-300"><strong>الفكرة المستفادة: </strong>{m.idea}</p>}
+                </div>
+              </details>
               <p className="text-sm font-bold text-slate-300 flex items-center gap-2">
                 <RotateCcw className="w-4 h-4 text-emerald-400" /> أعد حل السؤال
               </p>

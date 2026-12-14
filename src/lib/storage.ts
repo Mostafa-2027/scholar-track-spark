@@ -8,6 +8,7 @@ export const defaultData = (): AppData => ({
   profile: null,
   subjects: {},
   mistakes: [],
+  ideas: [],
   doneLessons: {},
   stats: { studyMinutes: 0, lessonsDone: 0, quizScores: [] },
 });

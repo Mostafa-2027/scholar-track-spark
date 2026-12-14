@@ -35,6 +35,7 @@ export interface WrongEntry {
   options?: string[];
   correctIndex?: number;
   chosenIndex?: number;
+  idea?: string;
 }
 
 export interface Stats {
@@ -43,10 +44,20 @@ export interface Stats {
   quizScores: number[]; // percentages
 }
 
+export interface IdeaEntry {
+  id: string;
+  subject: string;
+  lesson: string;
+  idea: string;
+  sourceQuestion: string;
+  date: number;
+}
+
 export interface AppData {
   profile: Profile | null;
   subjects: Record<string, SubjectData>;
   mistakes: WrongEntry[];
+  ideas: IdeaEntry[];
   stats: Stats;
   doneLessons: Record<string, boolean>;
 }

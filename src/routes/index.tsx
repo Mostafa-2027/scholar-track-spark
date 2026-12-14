@@ -5,10 +5,10 @@ import ThanaweyaApp from "@/components/ThanaweyaApp";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "ثانوية | رفيق الثالث الثانوي الذكي" },
-      { name: "description", content: "لخّص دروسك، اختبر نفسك، راجع أخطاءك، وذاكر بمؤقت ذكي — رفيق طلاب الثالث الثانوي." },
-      { property: "og:title", content: "ثانوية | رفيق الثالث الثانوي الذكي" },
-      { property: "og:description", content: "لخّص دروسك، اختبر نفسك، راجع أخطاءك، وذاكر بمؤقت ذكي." },
+      { title: "مصطفى الجوكر | English لعلمي رياضة 2027" },
+      { name: "description", content: "اتعلم English بشرح مبسط واختبارات ذكية تعيد أفكار أخطائك، وراجع قواعدك المستفادة قبل الامتحان." },
+      { property: "og:title", content: "مصطفى الجوكر | English لعلمي رياضة 2027" },
+      { property: "og:description", content: "شرح English واختبارات 5 أو 10 أو 15 سؤال، مع بنك أخطاء وأفكار مستفادة لكل طالب." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
