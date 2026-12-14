@@ -28,3 +28,5 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+- The student app (src/components/ThanaweyaApp.tsx) stores all data in browser localStorage and is rendered client-only from `/`; why: migrated from Bolt as a backend-free app, and SSR can't read localStorage.

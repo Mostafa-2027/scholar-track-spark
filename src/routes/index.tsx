@@ -1,23 +1,25 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import ThanaweyaApp from "@/components/ThanaweyaApp";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "ثانوية | رفيق الثالث الثانوي الذكي" },
+      { name: "description", content: "لخّص دروسك، اختبر نفسك، راجع أخطاءك، وذاكر بمؤقت ذكي — رفيق طلاب الثالث الثانوي." },
+      { property: "og:title", content: "ثانوية | رفيق الثالث الثانوي الذكي" },
+      { property: "og:description", content: "لخّص دروسك، اختبر نفسك، راجع أخطاءك، وذاكر بمؤقت ذكي." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
+// The app reads saved progress from this device's browser storage, so render it after load.
 function Index() {
-  return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
-  );
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  if (!ready) return <div className="min-h-screen bg-night-950" />;
+  return <ThanaweyaApp />;
 }

@@ -1,0 +1,56 @@
+export type Track = 'علمي' | 'أدبي';
+export type SubTrack = 'علمي علوم' | 'علمي رياضة' | 'أدبي';
+
+export interface Profile {
+  name: string;
+  avatar: string; // emoji or dataURL image
+  track: Track;
+  subTrack: SubTrack;
+  createdAt: number;
+}
+
+export interface StoredQuestion {
+  q: string;
+  options: string[];
+  answer: number;
+  why: string;
+}
+
+export interface SubjectData {
+  lessons: Record<string, { summary: string; points: string[]; raw: string }>;
+  quizzes: Record<string, StoredQuestion[]>;
+}
+
+export interface WrongEntry {
+  id: string;
+  question: string;
+  chosen: string;
+  correct: string;
+  why: string;
+  subject: string;
+  lesson: string;
+  date: number;
+  resolved: boolean;
+}
+
+export interface Stats {
+  studyMinutes: number;
+  lessonsDone: number;
+  quizScores: number[]; // percentages
+}
+
+export interface AppData {
+  profile: Profile | null;
+  subjects: Record<string, SubjectData>;
+  mistakes: WrongEntry[];
+  stats: Stats;
+  doneLessons: Record<string, boolean>;
+}
+
+export const SUBJECTS: Record<SubTrack, string[]> = {
+  'علمي رياضة': ['الرياضيات', 'الفيزياء', 'الكيمياء', 'اللغة العربية', 'اللغة الإنجليزية', 'اللغة الفرنسية'],
+  'علمي علوم': ['الأحياء', 'الجيولوجيا', 'الفيزياء', 'الكيمياء', 'اللغة العربية', 'اللغة الإنجليزية', 'اللغة الفرنسية'],
+  'أدبي': ['التاريخ', 'الجغرافيا', 'الإحصاء', 'اللغة العربية', 'اللغة الإنجليزية', 'اللغة الفرنسية'],
+};
+
+export const MATH_UNITS = ['استاتيكا', 'فراغية', 'ديناميكا', 'تفاضل وتكامل'];

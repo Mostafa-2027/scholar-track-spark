@@ -29,6 +29,21 @@
  * 2. Register it in @theme inline as --color-<name>: var(--<name>)
  */
 
+@theme {
+  --font-sans: "Cairo", "Tajawal", system-ui, sans-serif;
+  --color-night-950: #070b14;
+  --color-night-900: #0b1220;
+  --color-night-850: #101a2e;
+  --color-night-800: #16233c;
+  --color-night-700: #1f3050;
+  --animate-fade-up: fadeUp .4s ease both;
+  --animate-fade-in: fadeIn .3s ease both;
+  --animate-pop-in: popIn .35s cubic-bezier(.34,1.56,.64,1) both;
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes popIn { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: scale(1); } }
+}
+
 @theme inline {
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -154,3 +169,17 @@
     color: var(--color-foreground);
   }
 }
+
+@layer base {
+  html { -webkit-font-smoothing: antialiased; }
+  body { @apply bg-night-950 text-slate-100 font-sans min-h-screen; }
+  ::selection { @apply bg-emerald-500/30; }
+}
+@utility card { @apply bg-night-900/80 border border-night-700/60 rounded-2xl backdrop-blur-sm; }
+@utility btn-primary { @apply inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-night-950 font-bold px-5 py-2.5 transition-all duration-200 hover:shadow-lg hover:shadow-emerald-500/25 active:scale-95 disabled:opacity-40 disabled:pointer-events-none; }
+@utility btn-ghost { @apply inline-flex items-center justify-center gap-2 rounded-xl border border-night-700 bg-night-800/60 hover:bg-night-700/60 text-slate-200 px-4 py-2.5 transition-all duration-200 active:scale-95 disabled:opacity-40 disabled:pointer-events-none; }
+@utility input-field { @apply w-full rounded-xl bg-night-800/80 border border-night-700 px-4 py-3 text-slate-100 placeholder-slate-500 outline-none transition-colors focus:border-emerald-500/70 focus:ring-2 focus:ring-emerald-500/20; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: #1f3050; border-radius: 8px; }
+*::-webkit-scrollbar-thumb:hover { background: #2b4066; }

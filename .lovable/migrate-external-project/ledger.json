@@ -1,0 +1,4 @@
+[{"capability":"code","source":"React+Vite SPA","outcome":"migrate","status":"done","next_action":"none"},
+{"capability":"data","source":"browser localStorage (key thanaweya_v1)","outcome":"keep in browser","status":"done","next_action":"none"},
+{"capability":"database/auth/storage","source":"@supabase/supabase-js installed but never used","outcome":"not needed","status":"verified-absent","next_action":"none"},
+{"capability":"secrets/endpoints/schedules/payments","source":"none detected","outcome":"none","status":"verified-absent","next_action":"none"}]
