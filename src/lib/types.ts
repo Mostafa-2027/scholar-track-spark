@@ -31,6 +31,10 @@ export interface WrongEntry {
   lesson: string;
   date: number;
   resolved: boolean;
+  // Present on AI-generated questions so the same question can be solved again.
+  options?: string[];
+  correctIndex?: number;
+  chosenIndex?: number;
 }
 
 export interface Stats {

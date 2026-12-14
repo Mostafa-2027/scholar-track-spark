@@ -259,5 +259,8 @@ export function buildWrongEntry(
     why: question.why,
     subject,
     lesson,
+    options: [...question.options],
+    correctIndex: question.answer,
+    chosenIndex: chosenIdx,
   };
 }

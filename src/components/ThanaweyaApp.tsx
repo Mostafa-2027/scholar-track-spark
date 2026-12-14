@@ -131,6 +131,17 @@ export default function App() {
                   if (m) m.resolved = true;
                 })
               }
+              onRetryWrong={(id, chosenIndex) =>
+                mutate((d) => {
+                  const mistake = d.mistakes.find((x) => x.id === id);
+                  if (mistake?.options?.[chosenIndex]) {
+                    mistake.chosenIndex = chosenIndex;
+                    mistake.chosen = mistake.options[chosenIndex];
+                    mistake.date = Date.now();
+                    mistake.resolved = false;
+                  }
+                })
+              }
               onDelete={(id) => mutate((d) => { d.mistakes = d.mistakes.filter((x) => x.id !== id); })}
               onClearAll={() => {
                 if (confirm('سيتم حذف كل الأخطاء المحفوظة. متأكد؟')) mutate((d) => { d.mistakes = []; });
