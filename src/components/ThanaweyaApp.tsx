@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BellRing, GraduationCap, Sparkles, X } from 'lucide-react';
 import type { AppData } from '@/lib/types';
 import { ENGLISH_TENSES } from '@/lib/english';
@@ -11,17 +11,35 @@ import MistakesTab from '@/components/MistakesTab';
 import IdeasTab from '@/components/IdeasTab';
 import TimerTab from '@/components/TimerTab';
 import DonateModal from '@/components/DonateModal';
+import AchievementsTab from '@/components/AchievementsTab';
+import { earnedBadges, masterIdea, proficiency, recordAnswer, recordStudy } from '@/lib/progress';
+import { useAccount } from '@/contexts/AccountContext';
+import { supabase } from '@/integrations/supabase/client';
+import { Button } from '@/components/ui/button';
+import AccountButtons from '@/components/AccountButtons';
 
 type Step = 'profile' | 'app';
 
-export default function App() {
-  const [data, setData] = useState<AppData>(() => loadData());
+export default function App({ initialData, onData }: { initialData: AppData; onData?: (data: AppData) => void }) {
+  const { user } = useAccount();
+  const [data, setData] = useState<AppData>(initialData);
   const [tab, setTab] = useState<Tab>('profile');
   const [donate, setDonate] = useState(false);
-  const [showWelcome, setShowWelcome] = useState(() => !!loadData().profile);
-  const [step, setStep] = useState<Step>(() => loadData().profile ? 'app' : 'profile');
+  const [showWelcome, setShowWelcome] = useState(() => !!initialData.profile);
+  const [step, setStep] = useState<Step>(() => initialData.profile ? 'app' : 'profile');
+  const [celebration, setCelebration] = useState('');
+  const previousProgress = useRef({ level: proficiency(initialData).level, badges: earnedBadges(initialData) });
 
-  useEffect(() => saveData(data), [data]);
+  useEffect(() => { if (onData) onData(data); else saveData(data); }, [data, onData]);
+  useEffect(() => {
+    const level = proficiency(data).level;
+    const badges = earnedBadges(data);
+    const newBadge = badges.find((badge) => !previousProgress.current.badges.includes(badge));
+    if (newBadge === 'focus') setCelebration('يا أسطورة الدفعة! 10 ساعات تركيز في يوم واحد 🔥 تعبك ومجهودك يستحقوا كل التقدير، وحش التركيز اتفتح لك!');
+    else if (newBadge) setCelebration(newBadge === 'sniper' ? 'عاش يا قناص الأخطاء! أتقنت 20 فكرة، مستواك بيكبر بمجهودك 🎯' : 'نجم الأسبوع! سبع أيام من الاستمرار، برافو عليك ⭐');
+    else if (level !== previousProgress.current.level) setCelebration(`الله ينور يا هندسة! مستواك التدريبي ارتفع إلى ${level} 🦅 كمل بنفس العزيمة!`);
+    previousProgress.current = { level, badges };
+  }, [data]);
   useEffect(() => {
     if (!showWelcome) return;
     const timeout = setTimeout(() => setShowWelcome(false), 7000);
@@ -96,6 +114,7 @@ export default function App() {
           ideaCount={data.ideas.length}
           onDonate={() => setDonate(true)}
           onLogout={() => {
+            if (user) { void supabase.auth.signOut(); return; }
             if (confirm('سيتم حذف بياناتك المحفوظة على هذا الجهاز. متأكد؟')) {
               localStorage.removeItem('thanaweya_v1');
               setData(defaultData());
@@ -106,11 +125,12 @@ export default function App() {
         />
 
         <section className="min-w-0 flex-1">
-          {tab === 'profile' && <ProfileTab profile={profile} stats={data.stats} doneCount={doneCount} totalLessons={totalLessons} mistakeCount={data.mistakes.filter((mistake) => !mistake.resolved).length} />}
+          {tab === 'profile' && <><ProfileTab profile={profile} stats={data.stats} doneCount={doneCount} totalLessons={totalLessons} mistakeCount={data.mistakes.filter((mistake) => !mistake.resolved).length} /><section className="mt-6 border-t border-night-700 py-5"><h3 className="font-bold mb-3">{user ? 'حسابك متصل ✓' : 'اربط تقدمك بحسابك'}</h3>{user ? <Button variant="outline" className="btn-ghost h-auto" onClick={() => supabase.auth.signOut()}>تسجيل الخروج من الحساب</Button> : <AccountButtons />}</section></>}
           {tab === 'subjects' && <EnglishTab data={data} mutate={mutate} />}
           {tab === 'mistakes' && (
             <MistakesTab
               mistakes={data.mistakes}
+              onAnswer={(correct) => mutate((draft) => recordAnswer(draft, correct))}
               onResolve={(id) => mutate((draft) => { const mistake = draft.mistakes.find((item) => item.id === id); if (mistake) mistake.resolved = true; })}
               onRetryWrong={(id, chosenIndex) => mutate((draft) => {
                 const mistake = draft.mistakes.find((item) => item.id === id);
@@ -125,12 +145,14 @@ export default function App() {
               onClearAll={() => { if (confirm('سيتم حذف كل الأخطاء المحفوظة. متأكد؟')) mutate((draft) => { draft.mistakes = []; }); }}
             />
           )}
-          {tab === 'ideas' && <IdeasTab ideas={data.ideas} />}
-          {tab === 'timer' && <TimerTab onSessionMinutes={(minutes) => mutate((draft) => { draft.stats.studyMinutes += minutes; })} />}
+          {tab === 'ideas' && <IdeasTab ideas={data.ideas} onMaster={(id) => mutate((draft) => masterIdea(draft, id))} />}
+          {tab === 'achievements' && <AchievementsTab data={data} />}
+          <div hidden={tab !== 'timer'}><TimerTab onSessionMinutes={(minutes) => mutate((draft) => recordStudy(draft, minutes))} /></div>
         </section>
       </main>
 
       {donate && <DonateModal onClose={() => setDonate(false)} />}
+      {celebration && <div className="fixed inset-0 z-50 flex items-center justify-center bg-night-950/90 p-4 backdrop-blur-md" role="dialog" aria-modal="true" aria-label="تهنئة بإنجازك"><div className="glass-card max-w-lg p-8 text-center motion-safe:animate-pop-in"><div className="text-6xl mb-5" aria-hidden="true">🏆</div><h2 className="font-display text-2xl font-bold text-brand-300">إنجاز يليق ببطل!</h2><p className="mt-5 font-bold leading-9">{celebration}</p><Button autoFocus className="btn-primary h-auto mt-6" onClick={() => setCelebration('')}>نكمل يا بطل 🦅</Button></div></div>}
     </div>
   );
 }

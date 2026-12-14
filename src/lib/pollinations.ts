@@ -17,6 +17,7 @@ interface QuizInput {
   content: string;
   count: QuizCount;
   previousMistakes: PreviousMistake[];
+  masteredIdeas?: string[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -148,7 +149,7 @@ export async function explainEnglishText(raw: string): Promise<string> {
   return parseEnglishExplanation(await requestContent(system, user));
 }
 
-export async function generateEnglishQuiz({ topic, content, count, previousMistakes }: QuizInput): Promise<QuizQuestion[]> {
+export async function generateEnglishQuiz({ topic, content, count, previousMistakes, masteredIdeas = [] }: QuizInput): Promise<QuizQuestion[]> {
   const reviewCount = reviewQuestionCount(count, previousMistakes.length > 0);
   const system = `أنت واضع امتحانات لغة إنجليزية لمنهج مصر 2027 لطلاب علمي رياضة في تالتة ثانوي.
 أجب بكائن JSON صارم فقط دون Markdown أو أي نص خارج الأقواس: {"questions":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"...","idea":"...","optionFeedback":["...","...","...","..."]}]}.
@@ -157,7 +158,8 @@ ${reviewCount > 0 ? `أول ${reviewCount} أسئلة يجب أن تختبر أ�
 كل سؤال بالإنجليزية وله 4 اختيارات قصيرة فقط، وcorrectIndex عدد صحيح من 0 إلى 3.
 explanation: تعليل عربي موجز لسبب صحة الإجابة في جملة واحدة. idea: القاعدة أو الفكرة العربية المستفادة في جملة قصيرة قابلة للمراجعة قبل الامتحان.
 optionFeedback: مصفوفة 4 جمل عربية مرتبة حسب الاختيارات. لكل اختيار خاطئ وضح سبب خطأ هذا الاختيار فقط دون ذكر أو تلميح للإجابة الصحيحة أو كتابة الصيغة البديلة الصحيحة. للاختيار الصحيح اكتب جملة تأكيد موجزة.
-اجعل كل سؤال موجزًا حتى تكتمل جميع الأسئلة، والتزم بالمفاتيح الستة فقط داخل كل سؤال.`;
-  const user = `الموضوع: ${topic}\nالمحتوى المرجعي:\n${content.slice(0, MAX_SOURCE_CHARACTERS)}\nالأخطاء السابقة المطلوب إعادة اختبار أفكارها بصياغة جديدة:\n${JSON.stringify(previousMistakes.slice(0, 8))}`;
+اجعل كل سؤال موجزًا حتى تكتمل جميع الأسئلة، والتزم بالمفاتيح الستة فقط داخل كل سؤال.
+استبعد من كل الأسئلة، الجديدة والمراجعة، الأفكار التي أتقنها الطالب في القائمة المرفقة. لا تعيد اختبار هذه الأفكار ولو بصياغة مختلفة.`;
+  const user = `الموضوع: ${topic}\nالمحتوى المرجعي:\n${content.slice(0, MAX_SOURCE_CHARACTERS)}\nالأخطاء السابقة المطلوب إعادة اختبار أفكارها بصياغة جديدة:\n${JSON.stringify(previousMistakes.slice(0, 8))}\nالأفكار المتقنة المستبعدة:\n${JSON.stringify(masteredIdeas.slice(0, 100))}`;
   return parseEnglishQuiz(await requestContent(system, user), count);
 }

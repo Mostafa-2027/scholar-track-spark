@@ -11,6 +11,9 @@
 
 @custom-variant dark (&:is(.dark *));
 
+.google-sign-in { background: var(--google-button-bg); color: var(--google-button-text); border-color: var(--google-button-border); padding-inline: 12px; gap: 10px; font-weight: 500; font-size: 14px; line-height: 20px; }
+.google-sign-in:hover { background: var(--google-button-bg); }
+
 /*
  * Design system definition.
  *
@@ -30,6 +33,9 @@
  */
 
 @theme {
+  --google-button-bg: #131314;
+  --google-button-text: #e3e3e3;
+  --google-button-border: #8e918f;
   --font-sans: "Cairo", "Tajawal", system-ui, sans-serif;
   --font-display: "Alexandria", "Cairo", sans-serif;
   --color-brand-300: oklch(0.87 0.16 155);

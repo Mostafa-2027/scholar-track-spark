@@ -29,4 +29,8 @@ use the editor.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
 
-- The student app (src/components/ThanaweyaApp.tsx) stores all data in browser localStorage and is rendered client-only from `/`; why: migrated from Bolt as a backend-free app, and SSR can't read localStorage.
+- Render the study app client-only from `/`; guest progress stays in browser storage and account progress uses private Cloud learning state with per-account recovery caches, so SSR never reads browser storage and accounts cannot inherit each other's data.
+- Keep one shared AccountProvider for auth transitions; it clears private query caches on sign-out to prevent stale account data leaking.
+- Persist competition membership and summaries through authenticated database RPCs with a locked four-member capacity check; members only read their own circle and safe progress summaries, never another student's study payload.
+- Keep the timer mounted while switching study tabs so active sessions and the looping alarm are not silently cancelled.
+- Use the shared QuestionAttempt state machine for quizzes and mistake retries to avoid early answer reveal and duplicate first-error saves.

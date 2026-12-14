@@ -98,7 +98,8 @@ export default function EnglishTab({ data, mutate }: Props) {
         ...(mistake.idea ? { idea: mistake.idea } : {}),
       }));
     try {
-      const generated = await generateEnglishQuiz({ ...quizSource, count, previousMistakes });
+      const masteredIdeas = data.ideas.filter((idea) => idea.mastered && idea.subject === 'English' && idea.lesson === quizSource.topic).map((idea) => idea.idea);
+      const generated = await generateEnglishQuiz({ ...quizSource, count, previousMistakes, masteredIdeas });
       setQuestions(generated);
       setCountPickerOpen(false);
     } catch (caught) {

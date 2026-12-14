@@ -30,7 +30,7 @@ export default function TimerTab({ onSessionMinutes }: { onSessionMinutes: (minu
     const interval = window.setInterval(tick, 250);
     return () => { window.clearInterval(interval); tick(); };
   }, [running, phase]);
-  useEffect(() => { if (ringing) return startAlarm(phase); }, [ringing, phase]);
+  useEffect(() => { if (!ringing) return; return startAlarm(phase); }, [ringing, phase]);
   const setTime = (seconds: number) => { remainingRef.current = seconds; setRemaining(seconds); };
   const reset = () => { setRunning(false); setRinging(false); setPhase('study'); setTime(study * 60); };
   const acknowledge = () => { setRinging(false); const next = phase === 'study' ? 'break' : 'study'; setPhase(next); setTime((next === 'study' ? study : rest) * 60); setRunning(true); };

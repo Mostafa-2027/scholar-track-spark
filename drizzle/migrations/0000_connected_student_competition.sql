@@ -1,0 +1,60 @@
+CREATE TABLE public.profiles (id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE, display_name text NOT NULL DEFAULT 'طالب', avatar text NOT NULL DEFAULT '🦅');
+GRANT SELECT, INSERT, UPDATE ON public.profiles TO authenticated; GRANT ALL ON public.profiles TO service_role;
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+CREATE POLICY profiles_read ON public.profiles FOR SELECT TO authenticated USING (id = (select auth.uid()));
+CREATE POLICY profiles_insert ON public.profiles FOR INSERT TO authenticated WITH CHECK (id = (select auth.uid()));
+CREATE POLICY profiles_update ON public.profiles FOR UPDATE TO authenticated USING (id = (select auth.uid())) WITH CHECK (id = (select auth.uid()));
+CREATE FUNCTION public.create_student_profile() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$ BEGIN INSERT INTO public.profiles(id) VALUES (NEW.id) ON CONFLICT DO NOTHING; RETURN NEW; END $$;
+CREATE TRIGGER create_student_profile AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.create_student_profile();
+CREATE TABLE public.learning_states (user_id uuid PRIMARY KEY REFERENCES public.profiles(id) ON DELETE CASCADE, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
+GRANT SELECT ON public.learning_states TO authenticated; GRANT ALL ON public.learning_states TO service_role;
+ALTER TABLE public.learning_states ENABLE ROW LEVEL SECURITY;
+CREATE POLICY learning_read ON public.learning_states FOR SELECT TO authenticated USING (user_id = (select auth.uid()));
+CREATE TABLE public.friend_circles (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), owner_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE, invite_code text NOT NULL UNIQUE DEFAULT upper(encode(gen_random_bytes(8), 'hex')), created_at timestamptz NOT NULL DEFAULT now());
+GRANT SELECT ON public.friend_circles TO authenticated; GRANT ALL ON public.friend_circles TO service_role;
+ALTER TABLE public.friend_circles ENABLE ROW LEVEL SECURITY;
+CREATE INDEX friend_circles_owner ON public.friend_circles(owner_id);
+CREATE TABLE public.circle_members (user_id uuid PRIMARY KEY REFERENCES public.profiles(id) ON DELETE CASCADE, circle_id uuid NOT NULL REFERENCES public.friend_circles(id) ON DELETE CASCADE, display_name text NOT NULL DEFAULT 'طالب', level text NOT NULL DEFAULT 'A1', lessons integer NOT NULL DEFAULT 0, ideas integer NOT NULL DEFAULT 0);
+GRANT SELECT ON public.circle_members TO authenticated; GRANT ALL ON public.circle_members TO service_role;
+ALTER TABLE public.circle_members ENABLE ROW LEVEL SECURITY;
+CREATE INDEX circle_members_circle ON public.circle_members(circle_id);
+CREATE FUNCTION public.my_circle_ids() RETURNS SETOF uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$ SELECT circle_id FROM public.circle_members WHERE user_id = auth.uid() $$;
+REVOKE ALL ON FUNCTION public.my_circle_ids() FROM public, anon; GRANT EXECUTE ON FUNCTION public.my_circle_ids() TO authenticated, service_role;
+CREATE POLICY circles_read ON public.friend_circles FOR SELECT TO authenticated USING (id IN (SELECT public.my_circle_ids()));
+CREATE POLICY members_read ON public.circle_members FOR SELECT TO authenticated USING (circle_id IN (SELECT public.my_circle_ids()));
+CREATE TABLE public.competition_days (user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE, day date NOT NULL, study_minutes numeric NOT NULL DEFAULT 0 CHECK (study_minutes BETWEEN 0 AND 1440), attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0), correct integer NOT NULL DEFAULT 0 CHECK (correct >= 0 AND correct <= attempts), lessons integer NOT NULL DEFAULT 0 CHECK (lessons >= 0), ideas integer NOT NULL DEFAULT 0 CHECK (ideas >= 0), PRIMARY KEY(user_id, day));
+GRANT SELECT ON public.competition_days TO authenticated; GRANT ALL ON public.competition_days TO service_role;
+ALTER TABLE public.competition_days ENABLE ROW LEVEL SECURITY;
+CREATE POLICY days_read ON public.competition_days FOR SELECT TO authenticated USING (user_id = (select auth.uid()) OR user_id IN (SELECT user_id FROM public.circle_members WHERE circle_id IN (SELECT public.my_circle_ids())));
+CREATE FUNCTION public.save_learning_state(payload jsonb) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE uid uuid := auth.uid(); d record; n text; l integer; i integer; lvl text;
+BEGIN
+IF uid IS NULL THEN RAISE EXCEPTION 'Sign in required'; END IF;
+IF jsonb_typeof(payload) <> 'object' OR octet_length(payload::text) > 4000000 OR jsonb_typeof(payload->'stats') <> 'object' OR jsonb_typeof(payload->'doneLessons') <> 'object' OR jsonb_typeof(payload->'ideas') <> 'array' THEN RAISE EXCEPTION 'Invalid learning data'; END IF;
+n := left(coalesce(nullif(payload->'profile'->>'name',''),'طالب'),80);
+UPDATE public.profiles SET display_name=n, avatar=left(coalesce(payload->'profile'->>'avatar','🦅'),1000000) WHERE id=uid;
+INSERT INTO public.learning_states(user_id,data) VALUES(uid,payload) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data, updated_at=now();
+SELECT count(*) INTO l FROM jsonb_each(payload->'doneLessons') WHERE key LIKE 'English::%' AND value='true'::jsonb;
+SELECT count(*) INTO i FROM jsonb_array_elements(payload->'ideas') WHERE value->>'mastered'='true';
+lvl := CASE WHEN l>=8 THEN 'C1' WHEN l>=6 THEN 'B2' WHEN l>=4 THEN 'B1' WHEN l>=2 THEN 'A2' ELSE 'A1' END;
+UPDATE public.circle_members SET display_name=n, level=lvl, lessons=l, ideas=i WHERE user_id=uid;
+FOR d IN SELECT key, value FROM jsonb_each(coalesce(payload->'stats'->'daily','{}'::jsonb)) LOOP
+IF d.key::date > current_date+1 THEN RAISE EXCEPTION 'Invalid day'; END IF;
+INSERT INTO public.competition_days(user_id,day,study_minutes,attempts,correct,lessons,ideas) VALUES(uid,d.key::date,coalesce((d.value->>'studyMinutes')::numeric,0),coalesce((d.value->>'attempts')::integer,0),coalesce((d.value->>'correct')::integer,0),coalesce((d.value->>'lessons')::integer,0),coalesce((d.value->>'ideas')::integer,0)) ON CONFLICT(user_id,day) DO UPDATE SET study_minutes=excluded.study_minutes, attempts=excluded.attempts, correct=excluded.correct, lessons=excluded.lessons, ideas=excluded.ideas;
+END LOOP;
+END $$;
+REVOKE ALL ON FUNCTION public.save_learning_state(jsonb) FROM public, anon; GRANT EXECUTE ON FUNCTION public.save_learning_state(jsonb) TO authenticated;
+CREATE FUNCTION public.join_friend_circle(code text DEFAULT NULL) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE uid uuid := auth.uid(); cid uuid;
+BEGIN
+IF uid IS NULL THEN RAISE EXCEPTION 'Sign in required'; END IF;
+IF EXISTS(SELECT 1 FROM public.circle_members WHERE user_id=uid) THEN RAISE EXCEPTION 'Already in a group'; END IF;
+IF code IS NULL THEN INSERT INTO public.friend_circles(owner_id) VALUES(uid) RETURNING id INTO cid;
+ELSE SELECT id INTO cid FROM public.friend_circles WHERE invite_code=upper(trim(code)) FOR UPDATE; IF cid IS NULL THEN RAISE EXCEPTION 'Invalid invite code'; END IF; END IF;
+IF (SELECT count(*) FROM public.circle_members WHERE circle_id=cid)>=4 THEN RAISE EXCEPTION 'Group is full (4 students)'; END IF;
+INSERT INTO public.circle_members(user_id,circle_id,display_name) SELECT uid,cid,display_name FROM public.profiles WHERE id=uid;
+RETURN cid;
+END $$;
+REVOKE ALL ON FUNCTION public.join_friend_circle(text) FROM public, anon; GRANT EXECUTE ON FUNCTION public.join_friend_circle(text) TO authenticated;
+ALTER PUBLICATION supabase_realtime ADD TABLE public.circle_members;
+ALTER PUBLICATION supabase_realtime ADD TABLE public.competition_days;

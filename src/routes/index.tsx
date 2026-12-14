@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import ThanaweyaApp from "@/components/ThanaweyaApp";
+import CloudLearning from "@/components/CloudLearning";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -21,5 +21,5 @@ function Index() {
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   if (!ready) return <div className="min-h-screen bg-night-950" />;
-  return <ThanaweyaApp />;
+  return <CloudLearning />;
 }
