@@ -17,4 +17,9 @@ export default defineConfig({
     // Emit a static index.html for the client-only app so static hosting can serve it.
     prerender: { enabled: true },
   },
+  vite: {
+    server: {
+      allowedHosts: ["sb-5tptc334rgn6.vercel.run"],
+    },
+  },
 });
