@@ -8,6 +8,13 @@
       "when": 1797216388930,
       "tag": "0000_connected_student_competition",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797360826251,
+      "tag": "0001_add_admin_roles",
+      "breakpoints": true
     }
   ]
 }

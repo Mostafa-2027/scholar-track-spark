@@ -1,21 +1,42 @@
 import { useState } from 'react';
-import { LovableMark } from '@lovable.dev/cloud-auth-js/react';
-import { lovable } from '@/integrations/lovable';
+import { supabase } from '@/integrations/supabase/client';
+import { passwordError, usernameError, usernameToEmail } from '@/lib/account';
 import { Button } from './ui/button';
+
 export default function AccountButtons() {
+  const [mode, setMode] = useState<'in' | 'up'>('in');
+  const [name, setName] = useState('');
+  const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const signIn = async (provider: 'google' | 'lovable') => {
+  const submit = async () => {
+    const invalid = usernameError(name) ?? passwordError(password);
+    if (invalid) { setError(invalid); return; }
     setBusy(true); setError('');
-    try { const result = await lovable.auth.signInWithOAuth(provider, { redirect_uri: window.location.origin }); if (result.error) setError('تعذر تسجيل الدخول. حاول مرة أخرى.'); }
-    catch { setError('تعذر تسجيل الدخول. اتأكد من اتصالك وحاول تاني.'); }
+    try {
+      const email = await usernameToEmail(name);
+      const result = mode === 'in'
+        ? await supabase.auth.signInWithPassword({ email, password })
+        : await supabase.auth.signUp({ email, password, options: { data: { username: name.trim() } } });
+      if (result.error) {
+        const text = result.error.message.toLowerCase();
+        setError(text.includes('already') ? 'الاسم ده متسجل قبل كده. ادخل بيه أو اختار اسم تاني.'
+          : text.includes('invalid login') ? 'الاسم أو الباسوورد مش صح. لو نسيت الباسوورد كلّم مصطفى.'
+          : text.includes('password') ? 'الباسوورد ضعيف أو معروف؛ اختار باسوورد تاني أقوى.'
+          : 'تعذر الدخول. حاول تاني بعد شوية.');
+      }
+    } catch { setError('تعذر الدخول. اتأكد من اتصالك وحاول تاني.'); }
     finally { setBusy(false); }
   };
-  return <div className="space-y-3 max-w-sm">
-    <Button variant="outline" disabled={busy} onClick={() => signIn('google')} className="google-sign-in w-full h-11">
-      <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>المتابعة باستخدام Google
-    </Button>
-    <Button variant="outline" disabled={busy} onClick={() => signIn('lovable')} className="btn-ghost w-full h-11"><LovableMark />المتابعة باستخدام Lovable</Button>
+  return <form className="space-y-3 max-w-sm" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+    <div className="flex gap-2" role="group" aria-label="نوع الدخول">
+      <Button type="button" variant="outline" aria-pressed={mode === 'in'} className={`btn-ghost h-auto flex-1 ${mode === 'in' ? 'border-brand-400 text-brand-300' : ''}`} onClick={() => { setMode('in'); setError(''); }}>عندي حساب</Button>
+      <Button type="button" variant="outline" aria-pressed={mode === 'up'} className={`btn-ghost h-auto flex-1 ${mode === 'up' ? 'border-brand-400 text-brand-300' : ''}`} onClick={() => { setMode('up'); setError(''); }}>حساب جديد</Button>
+    </div>
+    <label className="block text-sm text-ink-muted">اسم الدخول<input className="input-field mt-2" value={name} maxLength={40} autoComplete="username" onChange={(event) => setName(event.target.value)} /></label>
+    <label className="block text-sm text-ink-muted">الباسوورد<input className="input-field mt-2" type="password" dir="ltr" value={password} maxLength={72} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} onChange={(event) => setPassword(event.target.value)} /></label>
+    <Button type="submit" disabled={busy} className="btn-primary h-auto w-full">{mode === 'in' ? 'دخول' : 'إنشاء الحساب'}</Button>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-  </div>;
+    <p className="text-xs text-ink-soft leading-6">نسيت الباسوورد؟ كلّم مصطفى وهو هيدخّلك بباسوورد جديد.</p>
+  </form>;
 }
