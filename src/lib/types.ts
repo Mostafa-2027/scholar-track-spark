@@ -1,5 +1,5 @@
-export type Track = 'علمي' | 'أدبي';
-export type SubTrack = 'علمي علوم' | 'علمي رياضة' | 'أدبي';
+export type Track = "علمي" | "أدبي";
+export type SubTrack = "علمي علوم" | "علمي رياضة" | "أدبي";
 
 export interface Profile {
   name: string;
@@ -66,6 +66,37 @@ export interface IdeaEntry {
   masteredAt?: number;
 }
 
+export interface TaskEntry {
+  id: string;
+  text: string;
+  createdAt: number;
+  dayKey: string;
+  done: boolean;
+  doneAt?: number;
+  carried?: boolean;
+}
+
+export interface WeekRecord {
+  weekKey: string;
+  totalTasks: number;
+  doneFromCarry: number;
+  carriedIds: string[];
+}
+
+export interface BreakQuota {
+  dayKey: string;
+  quranMinutes: number;
+  sportMinutes: number;
+  funMinutes: number;
+}
+
+export interface FavoriteCard {
+  id: string;
+  text: string;
+  category: string;
+  at: number;
+}
+
 export interface AppData {
   profile: Profile | null;
   subjects: Record<string, SubjectData>;
@@ -73,12 +104,36 @@ export interface AppData {
   ideas: IdeaEntry[];
   stats: Stats;
   doneLessons: Record<string, boolean>;
+  tasks?: TaskEntry[];
+  weeks?: Record<string, WeekRecord>;
+  breakQuota?: BreakQuota;
+  favoriteCards?: FavoriteCard[];
+  usedCardIds?: string[];
+  dhikr?: { dayKey: string; istighfar: number; salah: number; points: number };
+  humanScore?: number;
+  lastActive?: number;
+  prayerDone?: { dayKey: string; times: string[] };
 }
 
 export const SUBJECTS: Record<SubTrack, string[]> = {
-  'علمي رياضة': ['الرياضيات', 'الفيزياء', 'الكيمياء', 'اللغة العربية', 'اللغة الإنجليزية', 'اللغة الفرنسية'],
-  'علمي علوم': ['الأحياء', 'الجيولوجيا', 'الفيزياء', 'الكيمياء', 'اللغة العربية', 'اللغة الإنجليزية', 'اللغة الفرنسية'],
-  'أدبي': ['التاريخ', 'الجغرافيا', 'الإحصاء', 'اللغة العربية', 'اللغة الإنجليزية', 'اللغة الفرنسية'],
+  "علمي رياضة": [
+    "الرياضيات",
+    "الفيزياء",
+    "الكيمياء",
+    "اللغة العربية",
+    "اللغة الإنجليزية",
+    "اللغة الفرنسية",
+  ],
+  "علمي علوم": [
+    "الأحياء",
+    "الجيولوجيا",
+    "الفيزياء",
+    "الكيمياء",
+    "اللغة العربية",
+    "اللغة الإنجليزية",
+    "اللغة الفرنسية",
+  ],
+  أدبي: ["التاريخ", "الجغرافيا", "الإحصاء", "اللغة العربية", "اللغة الإنجليزية", "اللغة الفرنسية"],
 };
 
-export const MATH_UNITS = ['استاتيكا', 'فراغية', 'ديناميكا', 'تفاضل وتكامل'];
+export const MATH_UNITS = ["استاتيكا", "فراغية", "ديناميكا", "تفاضل وتكامل"];
