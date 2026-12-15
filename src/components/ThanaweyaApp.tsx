@@ -24,13 +24,13 @@ import {
 } from "@/lib/progress";
 import {
   ABSENCE_MESSAGES,
+  addHumanPoint,
   ensureDay,
   isAbsent,
   rollOverTasks,
   touchActivity,
-  weekKey,
 } from "@/lib/wellbeing";
-import { currentPrayer, fetchPrayerTimes, prayerNameAr, type PrayerTimes } from "@/lib/prayer";
+import { activePrayer, fetchPrayerTimes, prayerNameAr, type PrayerTimes } from "@/lib/prayer";
 import { useAccount } from "@/contexts/AccountContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -53,7 +53,7 @@ export default function App({
   const [step, setStep] = useState<Step>(() => (initialData.profile ? "app" : "profile"));
   const [celebration, setCelebration] = useState("");
   const [absenceMessage, setAbsenceMessage] = useState("");
-  const [prayer, setPrayer] = useState<string | null>(null);
+  const [prayer, setPrayer] = useState<{ key: string; name: string; endsAt: number } | null>(null);
   const [prayerTimes, setPrayerTimes] = useState<PrayerTimes | null>(null);
   const [today, setToday] = useState(() => dayKey());
   const previousProgress = useRef({
@@ -108,16 +108,31 @@ export default function App({
     setToday(dayKey());
   }, [step]);
 
-  // Feature 2: warm welcome after a long absence (4h+ since last activity).
+  // تفقد الغياب: رسالة ترحيبية لو آخر نشاط كان من أكتر من 4 ساعات.
+  const absenceChecked = useRef(false);
   useEffect(() => {
-    if (step !== "app" || absenceMessage) return;
-    if (!isAbsent(data)) return;
+    if (step !== "app" || absenceChecked.current) return;
+    absenceChecked.current = true;
+    if (!isAbsent(initialData.lastActive)) return;
     const pick =
       ABSENCE_MESSAGES[Math.floor(Math.random() * ABSENCE_MESSAGES.length)] ??
       "غيبت ليه يا بطل؟ مستقبلك مستنيك!";
     setAbsenceMessage(pick);
-    mutate((draft) => touchActivity(draft));
-  }, [step, data, absenceMessage, mutate]);
+  }, [step, initialData.lastActive]);
+
+  // تسجيل وقت آخر نشاط باستمرار طول ما الموقع مفتوح وظاهر.
+  useEffect(() => {
+    if (step !== "app") return;
+    const touch = () => {
+      if (document.visibilityState === "visible") mutate((draft) => touchActivity(draft));
+    };
+    const interval = window.setInterval(touch, 2 * 60_000);
+    document.addEventListener("visibilitychange", touch);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", touch);
+    };
+  }, [step]);
 
   // Periodic day rollover (staying open past midnight).
   useEffect(() => {
@@ -155,21 +170,30 @@ export default function App({
       window.clearInterval(interval);
     };
   }, [step]);
+  const donePrayers = data.prayerDone?.times ?? [];
   useEffect(() => {
     if (!prayerTimes || step !== "app") return;
     const check = () => {
-      const active = currentPrayer(prayerTimes);
-      setPrayer((previous) => previous ?? (active ? prayerNameAr(active) : null));
+      const active = activePrayer(prayerTimes);
+      const key = active ? `${prayerTimes.dateKey}:${active.name}` : null;
+      // الموقع بيتفتح تلقائيًا بعد 15 دقيقة، أو فورًا لو ضغطت «صليت».
+      if (!active || !key || donePrayers.includes(key)) setPrayer(null);
+      else setPrayer({ key, name: prayerNameAr(active.name), endsAt: active.endsAt });
     };
     check();
-    const interval = window.setInterval(check, 30_000);
+    const interval = window.setInterval(check, 10_000);
     return () => window.clearInterval(interval);
-  }, [prayerTimes, step]);
+  }, [prayerTimes, step, donePrayers.join("|")]);
 
   const onPrayerDone = () => {
+    if (!prayer) return;
+    const key = prayer.key;
     setPrayer(null);
     mutate((draft) => {
-      draft.humanScore = (draft.humanScore ?? 0) + 1;
+      ensureDay(draft);
+      if (draft.prayerDone!.times.includes(key)) return;
+      draft.prayerDone!.times.push(key);
+      addHumanPoint(draft, "prayers");
     });
   };
 
@@ -425,14 +449,16 @@ export default function App({
               data={data}
               mutate={mutate}
               onSessionMinutes={(minutes) => mutate((draft) => recordStudy(draft, minutes))}
-              onFavoriteCard={() => {}}
+              locked={!!prayer}
             />
           </div>
         </section>
       </main>
 
       {donate && <DonateModal onClose={() => setDonate(false)} />}
-      {prayer && <PrayerLock prayerName={prayer} onDone={onPrayerDone} />}
+      {prayer && (
+        <PrayerLock prayerName={prayer.name} endsAt={prayer.endsAt} onDone={onPrayerDone} />
+      )}
       {celebration && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-night-950/90 p-4 backdrop-blur-md"

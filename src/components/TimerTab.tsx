@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Brain, Coffee, Pause, Play, RotateCcw, BellOff } from "lucide-react";
+import { Brain, Pause, Play, RotateCcw, BellOff, X } from "lucide-react";
 import { startAlarm, unlockAudio, validTimerMinutes } from "../lib/sound";
 import { Button } from "./ui/button";
 import BreakScreen from "./BreakScreen";
@@ -8,34 +8,34 @@ import {
   ACTIVITY_LABELS,
   addHumanPoint,
   deductQuota,
+  ensureDay,
   pickActivity,
   recordDhikr,
-  touchActivity,
+  refundQuota,
+  remainingQuota,
   type BreakActivity,
 } from "../lib/wellbeing";
 import type { InfoCard } from "../lib/info-cards";
+
 const FOCUS_MESSAGES = [
-  "يلا يا بطل مستقبلك مستنيك 🦅",
-  "عاشت الفكرة، كمل بنفس الحماس 💪",
-  "كل دقيقة تركيز قرّبك لحلمك 🚀",
-  "النجاح جمع أشياء صغيرة عملتها كل يوم ✨",
+  "يلا يا بطل مستقبلك مستنيك",
+  "رجعنا للتركيز. كل دقيقة دلوقتي بتقربك من حلمك.",
+  "يلا يا بطل، الجلسة دي هتفرق.",
+  "ركّز يا نجم، النجاح مجموع جلسات زي دي.",
+  "ريّحت؟ يلا نكمل بنفس الحماس.",
 ];
+
+const EMPTY_QUOTA: BreakQuota = { dayKey: "", quranMinutes: 0, sportMinutes: 0, funMinutes: 0 };
 
 interface Props {
   data: AppData;
   mutate: (fn: (draft: AppData) => void) => void;
   onSessionMinutes: (minutes: number) => void;
-  onFavoriteCard: (card: InfoCard) => void;
-  onHumanPoint?: () => void;
+  /** True while the prayer lock is shown: the timer pauses and resumes afterwards. */
+  locked?: boolean;
 }
 
-export default function TimerTab({
-  data,
-  mutate,
-  onSessionMinutes,
-  onFavoriteCard,
-  onHumanPoint,
-}: Props) {
+export default function TimerTab({ data, mutate, onSessionMinutes, locked = false }: Props) {
   const [study, setStudy] = useState(50);
   const [rest, setRest] = useState(10);
   const [phase, setPhase] = useState<"study" | "break">("study");
@@ -44,28 +44,36 @@ export default function TimerTab({
   const [ringing, setRinging] = useState(false);
   const [sessions, setSessions] = useState(0);
   const [activity, setActivity] = useState<BreakActivity | null>(null);
-  const [focusMessage, setFocusMessage] = useState(FOCUS_MESSAGES[0]!);
+  const [activityMinutes, setActivityMinutes] = useState(0);
+  const [breakId, setBreakId] = useState(0);
+  const [returnMessage, setReturnMessage] = useState("");
   const remainingRef = useRef(remaining);
   const callback = useRef(onSessionMinutes);
-  const mutateRef = useRef(mutate);
   const lastTick = useRef(0);
-  const onFavoriteRef = useRef(onFavoriteCard);
+  const resumeAfterLock = useRef(false);
   useEffect(() => {
     callback.current = onSessionMinutes;
   }, [onSessionMinutes]);
-  useEffect(() => {
-    mutateRef.current = mutate;
-  }, [mutate]);
-  useEffect(() => {
-    onFavoriteRef.current = onFavoriteCard;
-  }, [onFavoriteCard]);
 
-  // Choose the break activity when a study session ends: random pick from remaining daily quota.
-  const chooseActivity = (quota: BreakQuota): BreakActivity | null => {
-    const picked = pickActivity(quota);
-    setActivity(picked);
-    return picked;
-  };
+  // وقفة الصلاة: نوقف المؤقت مؤقتًا ونكمله بعد ما الموقع يتفتح.
+  useEffect(() => {
+    if (locked) {
+      if (running) {
+        resumeAfterLock.current = true;
+        setRunning(false);
+      }
+    } else if (resumeAfterLock.current) {
+      resumeAfterLock.current = false;
+      setRunning(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locked]);
+
+  useEffect(() => {
+    if (!returnMessage) return;
+    const timeout = window.setTimeout(() => setReturnMessage(""), 10_000);
+    return () => window.clearTimeout(timeout);
+  }, [returnMessage]);
 
   useEffect(() => {
     if (!running) return;
@@ -102,7 +110,49 @@ export default function TimerTab({
     setRunning(false);
     setRinging(false);
     setPhase("study");
+    setActivity(null);
     setTime(study * 60);
+  };
+
+  const todayQuota = (): BreakQuota => {
+    const draft: AppData = { ...data };
+    if (data.breakQuota) draft.breakQuota = { ...data.breakQuota };
+    ensureDay(draft);
+    return draft.breakQuota ?? EMPTY_QUOTA;
+  };
+
+  // بداية الراحة: نشاط عشوائي من الرصيد المتبقي، ونخصم مدة الراحة منه.
+  const startBreak = () => {
+    const quota = todayQuota();
+    const picked = pickActivity(quota);
+    const minutes = picked ? Math.min(rest, remainingQuota(quota)[picked]) : 0;
+    if (picked)
+      mutate((draft) => {
+        ensureDay(draft);
+        deductQuota(draft.breakQuota!, picked, minutes);
+      });
+    setActivity(picked);
+    setActivityMinutes(minutes);
+    setBreakId((value) => value + 1);
+    setReturnMessage("");
+  };
+
+  // «بدّل نشاطي»: نرجّع وقت النشاط الملغي ونخصم من النشاط الجديد.
+  const swapActivity = () => {
+    if (!activity) return;
+    const quota = todayQuota();
+    const next = pickActivity(quota, activity);
+    if (!next) return;
+    const minutes = Math.min(rest, remainingQuota(quota)[next]);
+    const previous = activity;
+    const refunded = activityMinutes;
+    mutate((draft) => {
+      ensureDay(draft);
+      refundQuota(draft.breakQuota!, previous, refunded);
+      deductQuota(draft.breakQuota!, next, minutes);
+    });
+    setActivity(next);
+    setActivityMinutes(minutes);
   };
 
   const acknowledge = () => {
@@ -111,123 +161,123 @@ export default function TimerTab({
     setPhase(next);
     setTime((next === "study" ? study : rest) * 60);
     setRunning(true);
-    if (next === "break") {
-      mutate((draft) => {
-        draft.breakQuota ||= {
-          dayKey: new Date().toISOString().slice(0, 10),
-          quranMinutes: 0,
-          sportMinutes: 0,
-          funMinutes: 0,
-        };
-        const picked = pickActivity(draft.breakQuota);
-        setActivity(picked);
-      });
-    } else {
+    if (next === "break") startBreak();
+    else {
       setActivity(null);
-      setFocusMessage(FOCUS_MESSAGES[Math.floor(Math.random() * FOCUS_MESSAGES.length)]!);
+      setReturnMessage(FOCUS_MESSAGES[Math.floor(Math.random() * FOCUS_MESSAGES.length)]!);
     }
-  };
-
-  // When the break timer naturally ends, deduct its minutes from the quota of the chosen activity.
-  const finishBreak = () => {
-    if (activity) {
-      mutate((draft) => {
-        if (draft.breakQuota) deductQuota(draft.breakQuota, activity, Math.ceil(rest));
-      });
-    }
-    setRinging(false);
-    setPhase("study");
-    setTime(study * 60);
-    setRunning(true);
-    setActivity(null);
-    setFocusMessage(FOCUS_MESSAGES[Math.floor(Math.random() * FOCUS_MESSAGES.length)]!);
-  };
-
-  const changeActivity = (next: BreakActivity) => {
-    setActivity(next);
   };
 
   const handleDhikr = (kind: "istighfar" | "salah") => {
     mutate((draft) => {
       recordDhikr(draft, kind);
     });
-    touchActivity(data);
   };
+
+  const handleFavorite = (card: InfoCard) => {
+    mutate((draft) => {
+      draft.favoriteCards ||= [];
+      if (draft.favoriteCards.some((entry) => entry.id === card.id)) return;
+      draft.favoriteCards.push({ id: card.id, text: card.text, category: card.category, at: Date.now() });
+      addHumanPoint(draft, "cards");
+    });
+  };
+
+  const handleCardShown = (id: string) => {
+    mutate((draft) => {
+      const used = new Set(draft.usedCardIds ?? []);
+      used.add(id);
+      draft.usedCardIds = used.size >= 100 ? [id] : [...used];
+    });
+  };
+
+  const canSwap = activity !== null && pickActivity(data.breakQuota ?? EMPTY_QUOTA, activity) !== null;
+  const focusing = phase === "study" && (running || ringing);
 
   const total = (phase === "study" ? study : rest) * 60;
   const seconds = Math.ceil(remaining);
-  const quota = data.breakQuota ?? {
-    dayKey: new Date().toISOString().slice(0, 10),
-    quranMinutes: 0,
-    sportMinutes: 0,
-    funMinutes: 0,
-  };
+  const clock = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+  const showSettings = phase === "study" && !running && !ringing;
 
   return (
     <div className="mx-auto max-w-xl space-y-6 animate-fade-up">
-      <h2 className="font-display text-2xl font-bold">مؤقت التركيز</h2>
-      <div className="grid grid-cols-2 gap-4">
-        <label className="text-sm text-ink-muted">
-          المذاكرة بالدقائق
-          <input
-            aria-label="وقت المذاكرة بالدقائق"
-            type="number"
-            min="1"
-            step="1"
-            value={study}
-            disabled={running || ringing}
-            className="input-field mt-2"
-            onChange={(event) => {
-              const value = Number(event.target.value);
-              if (validTimerMinutes(value)) {
-                setStudy(value);
-                if (phase === "study") setTime(value * 60);
-              }
+      <h2 className="font-display text-2xl font-bold">
+        {phase === "break" ? "وقت الراحة" : focusing ? "وضع التركيز" : "مؤقت التركيز"}
+      </h2>
+      {returnMessage && phase === "study" && (
+        <div
+          role="status"
+          className="flex items-center gap-3 rounded-2xl border border-brand-400/30 bg-brand-500/10 p-4 animate-pop-in"
+        >
+          <p className="flex-1 font-bold leading-7 text-brand-300">{returnMessage}</p>
+          <button
+            onClick={() => setReturnMessage("")}
+            className="btn-ghost h-8 w-8 p-0"
+            aria-label="إغلاق الرسالة"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+      {showSettings && (
+        <>
+          <div className="grid grid-cols-2 gap-4">
+            <label className="text-sm text-ink-muted">
+              المذاكرة بالدقائق
+              <input
+                aria-label="وقت المذاكرة بالدقائق"
+                type="number"
+                min="1"
+                step="1"
+                value={study}
+                className="input-field mt-2"
+                onChange={(event) => {
+                  const value = Number(event.target.value);
+                  if (validTimerMinutes(value)) {
+                    setStudy(value);
+                    setTime(value * 60);
+                  }
+                }}
+              />
+            </label>
+            <label className="text-sm text-ink-muted">
+              الراحة بالدقائق
+              <input
+                aria-label="وقت الراحة بالدقائق"
+                type="number"
+                min="1"
+                step="1"
+                value={rest}
+                className="input-field mt-2"
+                onChange={(event) => {
+                  const value = Number(event.target.value);
+                  if (validTimerMinutes(value)) setRest(value);
+                }}
+              />
+            </label>
+          </div>
+          <Button
+            variant="outline"
+            className="btn-ghost h-auto"
+            onClick={() => {
+              setStudy(50);
+              setRest(10);
+              setPhase("study");
+              setTime(3000);
             }}
-          />
-        </label>
-        <label className="text-sm text-ink-muted">
-          الراحة بالدقائق
-          <input
-            aria-label="وقت الراحة بالدقائق"
-            type="number"
-            min="1"
-            step="1"
-            value={rest}
-            disabled={running || ringing}
-            className="input-field mt-2"
-            onChange={(event) => {
-              const value = Number(event.target.value);
-              if (validTimerMinutes(value)) {
-                setRest(value);
-                if (phase === "break") setTime(value * 60);
-              }
-            }}
-          />
-        </label>
-      </div>
-      <Button
-        variant="outline"
-        className="btn-ghost h-auto"
-        disabled={running || ringing}
-        onClick={() => {
-          setStudy(50);
-          setRest(10);
-          setPhase("study");
-          setTime(3000);
-        }}
-      >
-        50 / 10
-      </Button>
+          >
+            50 / 10
+          </Button>
+        </>
+      )}
       {phase === "study" && (
         <section className="border-y border-night-700 py-8 text-center">
           <h3 className="mb-6 flex justify-center gap-2 font-bold text-brand-300">
             <Brain />
-            {running || ringing ? "وقت المذاكرة" : "وقت المذاكرة — التركيز"}
+            {focusing ? "وقت المذاكرة" : "وقت المذاكرة — التركيز"}
           </h3>
           <p className="text-6xl font-bold tabular-nums" dir="ltr">
-            {String(Math.floor(seconds / 60)).padStart(2, "0")}:
-            {String(seconds % 60).padStart(2, "0")}
+            {clock}
           </p>
           <progress
             className="mt-6 w-full h-2 accent-brand-400"
@@ -236,7 +286,6 @@ export default function TimerTab({
             aria-label="تقدم جلسة التركيز"
           />
           <p className="mt-3 text-sm text-ink-soft">{sessions} جلسة مكتملة</p>
-          {running && <p className="mt-2 text-xs text-ink-soft">{focusMessage}</p>}
           {ringing ? (
             <div role="alert" className="mt-6">
               <p className="font-bold mb-4">عاش يا بطل! خلصت جلسة التركيز 🔔</p>
@@ -273,34 +322,44 @@ export default function TimerTab({
         (ringing ? (
           <section role="alert" className="border-y border-night-700 py-8 text-center">
             <p className="font-bold mb-4">الراحة خلصت، مستعدين؟ 🔔</p>
-            <Button onClick={finishBreak} className="btn-primary h-auto whitespace-normal">
+            <Button onClick={acknowledge} className="btn-primary h-auto whitespace-normal">
               <BellOff />
               يلا نرجع للمذاكرة 🔕
             </Button>
           </section>
         ) : (
-          <BreakScreen
-            data={data}
-            activity={activity}
-            onChangeActivity={changeActivity}
-            onDhikr={handleDhikr}
-            onFavorite={(card) => {
-              mutate((draft) => {
-                draft.favoriteCards ||= [];
-                if (draft.favoriteCards.some((entry) => entry.id === card.id)) return;
-                draft.favoriteCards.push({
-                  id: card.id,
-                  text: card.text,
-                  category: card.category,
-                  at: Date.now(),
-                });
-                addHumanPoint(draft);
-              });
-              onHumanPoint?.();
-            }}
-            onFavoritePoint={onHumanPoint}
-            humanScore={data.humanScore ?? 0}
-          />
+          <>
+            <section className="flex items-center gap-4 rounded-2xl border border-night-700 bg-night-900/60 px-5 py-3">
+              <p className="flex-1 text-sm text-ink-muted">
+                باقي على الرجوع للمذاكرة{" "}
+                <span className="font-bold tabular-nums text-ink-strong" dir="ltr">
+                  {clock}
+                </span>
+              </p>
+              <Button
+                variant="outline"
+                className="btn-ghost h-auto"
+                onClick={() => setRunning(!running)}
+                aria-label={running ? "إيقاف مؤقت للراحة" : "استكمال الراحة"}
+              >
+                {running ? <Pause /> : <Play />}
+              </Button>
+              <Button variant="outline" className="btn-ghost h-auto" onClick={reset} aria-label="إنهاء الراحة وإعادة تعيين">
+                <RotateCcw />
+              </Button>
+            </section>
+            <BreakScreen
+              key={breakId}
+              data={data}
+              activity={activity}
+              minutes={activityMinutes}
+              canSwap={canSwap}
+              onSwap={swapActivity}
+              onDhikr={handleDhikr}
+              onFavorite={handleFavorite}
+              onCardShown={handleCardShown}
+            />
+          </>
         ))}
     </div>
   );
