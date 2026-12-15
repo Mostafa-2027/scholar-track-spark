@@ -1,8 +1,18 @@
-// م٤: جلب مواقيت الصلاة (القاهرة) من Aladhan API المجاني.
+// وقفة الصلاة: مواقيت القاهرة من Aladhan API المجاني (الهيئة المصرية العامة للمساحة، method=5).
 export interface PrayerTimes {
   dateKey: string;
-  times: Record<string, string>; // 'Fajr' | 'Dhuhr' | 'Asr' | 'Maghrib' | 'Isha' -> 'HH:MM' (24h)
+  times: Record<string, string>; // 'Fajr' | 'Dhuhr' | 'Asr' | 'Maghrib' | 'Isha' -> 'HH:MM' (24h, Cairo)
 }
+
+export interface ActivePrayer {
+  name: string;
+  endsAt: number;
+}
+
+export const PRAYER_LOCK_MINUTES = 15;
+export const PRAYERS = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"] as const;
+const CAIRO_TZ = "Africa/Cairo";
+const CACHE_KEY = "thanaweya_prayer_times";
 
 const PRAYER_NAMES_AR: Record<string, string> = {
   Fajr: "الفجر",
@@ -12,19 +22,26 @@ const PRAYER_NAMES_AR: Record<string, string> = {
   Isha: "العشاء",
 };
 
-export const PRAYERS = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"] as const;
-
 export function prayerNameAr(name: string): string {
   return PRAYER_NAMES_AR[name] ?? name;
 }
 
-function todayKey(): string {
-  const now = new Date();
-  return [
-    now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, "0"),
-    String(now.getDate()).padStart(2, "0"),
-  ].join("-");
+export function cairoClock(now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: CAIRO_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "00";
+  return {
+    dateKey: `${get("year")}-${get("month")}-${get("day")}`,
+    seconds: Number(get("hour")) * 3600 + Number(get("minute")) * 60 + Number(get("second")),
+  };
 }
 
 function to24h(time: string): string {
@@ -37,25 +54,45 @@ function to24h(time: string): string {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-function parseTime(hhmm: string): number {
+function toSeconds(hhmm: string): number {
   const [h, m] = hhmm.split(":").map(Number);
-  return (h ?? 0) * 60 + (m ?? 0);
+  return (h ?? 0) * 3600 + (m ?? 0) * 60;
 }
 
-export function currentPrayer(times: PrayerTimes, now = new Date()): string | null {
-  if (times.dateKey !== todayKey()) return null;
-  const minutes = now.getHours() * 60 + now.getMinutes();
+/** Returns the prayer whose 15-minute lock window contains `now` (Cairo time), if any. */
+export function activePrayer(times: PrayerTimes, now = new Date()): ActivePrayer | null {
+  const clock = cairoClock(now);
+  if (times.dateKey !== clock.dateKey) return null;
   for (const name of PRAYERS) {
     const value = times.times[name];
     if (!value) continue;
-    if (minutes >= parseTime(value) && minutes < parseTime(value) + 15) return name;
+    const start = toSeconds(value);
+    const end = start + PRAYER_LOCK_MINUTES * 60;
+    if (clock.seconds >= start && clock.seconds < end)
+      return { name, endsAt: now.getTime() + (end - clock.seconds) * 1000 };
   }
   return null;
 }
 
+export function currentPrayer(times: PrayerTimes, now = new Date()): string | null {
+  return activePrayer(times, now)?.name ?? null;
+}
+
+function readCache(dateKey: string): PrayerTimes | null {
+  try {
+    const cached = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "null") as PrayerTimes | null;
+    return cached?.dateKey === dateKey && cached.times ? cached : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchPrayerTimes(): Promise<PrayerTimes> {
-  const date = new Date();
-  const url = `https://api.aladhan.com/v1/timingsByCity?city=Cairo&country=Egypt&method=5&date=${String(date.getDate()).padStart(2, "0")}-${String(date.getMonth() + 1).padStart(2, "0")}-${date.getFullYear()}`;
+  const { dateKey } = cairoClock();
+  const cached = readCache(dateKey);
+  if (cached) return cached;
+  const [y, m, d] = dateKey.split("-");
+  const url = `https://api.aladhan.com/v1/timingsByCity/${d}-${m}-${y}?city=Cairo&country=Egypt&method=5`;
   const response = await fetch(url);
   if (!response.ok) throw new Error(`aladhan ${response.status}`);
   const payload = (await response.json()) as { data?: { timings?: Record<string, string> } };
@@ -64,7 +101,13 @@ export async function fetchPrayerTimes(): Promise<PrayerTimes> {
   const times: Record<string, string> = {};
   for (const name of PRAYERS) {
     const value = timings[name];
-    if (value) times[name] = to24h(value);
+    if (value) times[name] = to24h(value.replace(/\s*\(.*\)$/, ""));
   }
-  return { dateKey: todayKey(), times };
+  const result = { dateKey, times };
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(result));
+  } catch {
+    /* cache is optional */
+  }
+  return result;
 }

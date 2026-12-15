@@ -71,10 +71,14 @@ export interface TaskEntry {
   text: string;
   createdAt: number;
   dayKey: string;
+  /** Day the task was created. Never changes, so weekly % can be updated retroactively. */
+  originDay?: string;
   done: boolean;
   doneAt?: number;
   carried?: boolean;
 }
+
+export type HumanSource = "cards" | "dhikr" | "prayers";
 
 export interface WeekRecord {
   weekKey: string;
@@ -111,6 +115,7 @@ export interface AppData {
   usedCardIds?: string[];
   dhikr?: { dayKey: string; istighfar: number; salah: number; points: number };
   humanScore?: number;
+  humanBreakdown?: Record<HumanSource, number>;
   lastActive?: number;
   prayerDone?: { dayKey: string; times: string[] };
 }
