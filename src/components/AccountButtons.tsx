@@ -7,6 +7,7 @@ export default function AccountButtons() {
   const [mode, setMode] = useState<'in' | 'up'>('in');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const submit = async () => {
@@ -34,7 +35,8 @@ export default function AccountButtons() {
       <Button type="button" variant="outline" aria-pressed={mode === 'up'} className={`btn-ghost h-auto flex-1 ${mode === 'up' ? 'border-brand-400 text-brand-300' : ''}`} onClick={() => { setMode('up'); setError(''); }}>حساب جديد</Button>
     </div>
     <label className="block text-sm text-ink-muted">اسم الدخول<input className="input-field mt-2" value={name} maxLength={40} autoComplete="username" onChange={(event) => setName(event.target.value)} /></label>
-    <label className="block text-sm text-ink-muted">الباسوورد<input className="input-field mt-2" type="password" dir="ltr" value={password} maxLength={72} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} onChange={(event) => setPassword(event.target.value)} /></label>
+    <label className="block text-sm text-ink-muted">الباسوورد<input className="input-field mt-2" type={showPassword ? "text" : "password"} dir="ltr" value={password} maxLength={72} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} onChange={(event) => setPassword(event.target.value)} /></label>
+    <button type="button" className="text-sm text-brand-300" aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}>{showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}</button>
     <Button type="submit" disabled={busy} className="btn-primary h-auto w-full">{mode === 'in' ? 'دخول' : 'إنشاء الحساب'}</Button>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <p className="text-xs text-ink-soft leading-6">نسيت الباسوورد؟ كلّم مصطفى وهو هيدخّلك بباسوورد جديد.</p>

@@ -36,10 +36,10 @@ export default function TimerTab({
   onFavoriteCard,
   onHumanPoint,
 }: Props) {
-  const [study, setStudy] = useState(50);
-  const [rest, setRest] = useState(10);
+  const [study, setStudy] = useState(data.accountPreferences?.studyMinutes ?? 50);
+  const [rest, setRest] = useState(data.accountPreferences?.restMinutes ?? 10);
   const [phase, setPhase] = useState<"study" | "break">("study");
-  const [remaining, setRemaining] = useState(50 * 60);
+  const [remaining, setRemaining] = useState((data.accountPreferences?.studyMinutes ?? 50) * 60);
   const [running, setRunning] = useState(false);
   const [ringing, setRinging] = useState(false);
   const [sessions, setSessions] = useState(0);
@@ -59,6 +59,17 @@ export default function TimerTab({
   useEffect(() => {
     onFavoriteRef.current = onFavoriteCard;
   }, [onFavoriteCard]);
+
+  useEffect(() => {
+    if (running || ringing) return;
+    const studyDefault = data.accountPreferences?.studyMinutes ?? 50;
+    const restDefault = data.accountPreferences?.restMinutes ?? 10;
+    setStudy(studyDefault);
+    setRest(restDefault);
+    const seconds = (phase === "study" ? studyDefault : restDefault) * 60;
+    remainingRef.current = seconds;
+    setRemaining(seconds);
+  }, [data.accountPreferences?.studyMinutes, data.accountPreferences?.restMinutes]);
 
   // Choose the break activity when a study session ends: random pick from remaining daily quota.
   const chooseActivity = (quota: BreakQuota): BreakActivity | null => {

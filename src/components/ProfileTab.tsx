@@ -1,86 +1,84 @@
-import type { Profile, Stats } from '../lib/types';
-import { avg } from './Sidebar';
-import { Clock, CheckCircle2, Target, Flame, Trophy, BookOpen } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowUpLeft, BookOpen, Check, CheckCircle2, Clock3, Download, Eye, Flame, Leaf, LockKeyhole, Settings2, ShieldCheck, Sparkles, Target, Timer, Trash2, Trophy, Upload, Lightbulb, CircleAlert, ChevronLeft } from 'lucide-react';
+import type { AppData } from '@/lib/types';
+import { dashboardSummary, defaultPreferences, downloadBackup, parseBackup } from '@/lib/dashboard';
+import type { Tab } from './Sidebar';
+import { Button } from './ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
+import AccountButtons from './AccountButtons';
+import { useAccount } from '@/contexts/AccountContext';
+import { supabase } from '@/integrations/supabase/client';
+import { defaultData } from '@/lib/storage';
 
-interface Props {
-  profile: Profile;
-  stats: Stats;
-  doneCount: number;
-  totalLessons: number;
-  mistakeCount: number;
-}
-
-export default function ProfileTab({ profile, stats, doneCount, totalLessons, mistakeCount }: Props) {
-  const overall = totalLessons ? Math.min(100, Math.round((doneCount / totalLessons) * 100)) : 0;
-  const quizAvg = avg(stats.quizScores);
-  const best = stats.quizScores.length ? Math.max(...stats.quizScores) : 0;
-
-  const cards = [
-    { icon: Clock, label: 'ساعات المذاكرة', value: `${(stats.studyMinutes / 60).toFixed(1)}`, unit: 'ساعة', color: 'text-sky-400 bg-sky-500/10' },
-    { icon: CheckCircle2, label: 'الدروس المنجزة', value: `${doneCount}`, unit: `من ${totalLessons}`, color: 'text-emerald-400 bg-emerald-500/10' },
-    { icon: Target, label: 'متوسط الاختبارات', value: stats.quizScores.length ? `${quizAvg}%` : '—', unit: stats.quizScores.length ? `${stats.quizScores.length} اختبار` : 'ابدأ الآن', color: 'text-amber-400 bg-amber-500/10' },
-    { icon: Trophy, label: 'أفضل درجة', value: best ? `${best}%` : '—', unit: 'هدفك 100%', color: 'text-rose-400 bg-rose-500/10' },
+type Props = { data: AppData; mutate: (fn: (draft: AppData) => void) => void; onReplace: (data: AppData) => void; onTab: (tab: Tab) => void; saveStatus: string; privacy: boolean; onPrivacy: () => void; };
+export default function ProfileTab({ data, mutate, onReplace, onTab, saveStatus, privacy, onPrivacy }: Props) {
+  const { user } = useAccount();
+  const [modal, setModal] = useState<'account' | 'settings' | 'import' | 'clear' | null>(null);
+  const [preview, setPreview] = useState<AppData | null>(null);
+  const [notice, setNotice] = useState('');
+  const [clearStep, setClearStep] = useState(1);
+  const [clearWord, setClearWord] = useState('');
+  const [bytes, setBytes] = useState(0);
+  const prefs = { ...defaultPreferences(), ...data.accountPreferences };
+  const [draft, setDraft] = useState(prefs);
+  const summary = dashboardSummary(data);
+  const profile = data.profile!;
+  useEffect(() => { const raw = localStorage.getItem(user ? `joker_account_${user.id}` : 'thanaweya_v1') ?? ''; setBytes(new Blob([raw]).size); }, [data, user, notice]);
+  const update = (values: Partial<typeof prefs>) => mutate(d => { d.accountPreferences = { ...prefs, ...values }; });
+  const edit = () => { setDraft(prefs); setNotice(''); setModal('settings'); };
+  const unresolved = data.mistakes.length - summary.resolved;
+  const quizAvg = data.stats.quizScores.length ? Math.round(data.stats.quizScores.reduce((a, b) => a + b, 0) / data.stats.quizScores.length) : null;
+  const stats = [
+    { label: 'ساعات المذاكرة', value: (data.stats.studyMinutes / 60).toFixed(1), note: 'ساعة من العمل الحقيقي', icon: Clock3 },
+    { label: 'الدروس المنجزة', value: Object.values(data.doneLessons).filter(Boolean).length, note: 'خطوة أقرب إلى هدفك', icon: BookOpen },
+    { label: 'متوسط الاختبارات', value: quizAvg === null ? '—' : `${quizAvg}٪`, note: `${data.stats.quizScores.length} اختبار مكتمل`, icon: Target },
+    { label: 'أفضل درجة', value: data.stats.quizScores.length ? `${Math.max(...data.stats.quizScores)}٪` : '—', note: 'كل محاولة تصنع فرقًا', icon: Trophy },
   ];
-
-  return (
-    <div className="space-y-6 animate-fade-up">
-      <div className="card p-6 md:p-8 flex flex-col sm:flex-row items-center gap-6">
-        <div className="w-24 h-24 rounded-3xl overflow-hidden bg-night-800 border-2 border-emerald-500/30 flex items-center justify-center text-5xl shrink-0 shadow-lg shadow-emerald-900/30">
-          {profile.avatar.startsWith('data:') ? (
-            <img src={profile.avatar} alt="" className="w-full h-full object-cover" />
-          ) : (
-            profile.avatar
-          )}
-        </div>
-        <div className="text-center sm:text-right flex-1">
-          <h2 className="text-2xl md:text-3xl font-black mb-1">{profile.name}</h2>
-          <div className="inline-flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 rounded-full px-4 py-1 text-sm font-bold">
-            <BookOpen className="w-4 h-4" /> شعبة {profile.subTrack}
-          </div>
-        </div>
-      </div>
-
-      <div className="card p-6">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="font-bold flex items-center gap-2">
-            <Flame className="w-5 h-5 text-orange-400" /> التقدم العام
-          </h3>
-          <span className="text-2xl font-black text-emerald-400">{overall}%</span>
-        </div>
-        <div className="h-4 rounded-full bg-night-800 overflow-hidden border border-night-700">
-          <div
-            className="h-full rounded-full bg-gradient-to-l from-emerald-500 to-teal-400 transition-all duration-700"
-            style={{ width: `${overall}%` }}
-          />
-        </div>
-        <p className="text-slate-400 text-sm mt-3">
-          {overall >= 80
-            ? 'ممتاز! أنت في أفضل مستوياتك — حافظ على الوتيرة.'
-            : overall >= 40
-            ? 'بداية قوية، أكمل الدروس لترتفع نسبتك.'
-            : 'ابدأ بإنهاء أول درس اليوم وستجد الباقي أسهل.'}
-        </p>
-      </div>
-
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {cards.map(({ icon: Icon, label, value, unit, color }) => (
-          <div key={label} className="card p-5 hover:-translate-y-0.5 transition-transform duration-200">
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-3 ${color}`}>
-              <Icon className="w-5 h-5" />
-            </div>
-            <div className="text-2xl font-black">{value}</div>
-            <div className="text-slate-400 text-xs mt-1">{label} <span className="text-slate-500">· {unit}</span></div>
-          </div>
-        ))}
-      </div>
-
-      {mistakeCount > 0 && (
-        <div className="card p-5 border-amber-500/30 bg-amber-500/5">
-          <p className="text-amber-300 text-sm font-bold">
-            لديك {mistakeCount} خطأ في بنك الأخطاء — راجعها من قسم «أخطائي» لترفع متوسطك.
-          </p>
-        </div>
-      )}
+  const importFile = async (file: File) => {
+    setNotice('');
+    if (file.size > 10 * 1024 * 1024) { setNotice('الملف أكبر من 10 ميجابايت. اختر نسخة أصغر.'); return; }
+    try { const parsed = parseBackup(await file.text()); setPreview(parsed); setModal('import'); }
+    catch { setNotice('النسخة غير صالحة أو لا تحتوي بيانات المذاكرة المطلوبة. لم تتغير بياناتك.'); }
+  };
+  return <div className="account-dashboard space-y-7 motion-safe:animate-fade-up" dir="rtl" data-reading={prefs.readingMode}>
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <div><p className="account-eyebrow">مساحتك الشخصية</p><h2 className="font-display text-2xl font-semibold mt-2">الحساب</h2><p className="text-ink-muted text-sm mt-2">خطوات صغيرة اليوم، إنجاز أكبر غدًا.</p></div>
+      <div className="flex gap-2"><button className="account-icon-button" onClick={() => update({ readingMode: !prefs.readingMode })} aria-pressed={prefs.readingMode} aria-label="وضع القراءة الهادئ"><Leaf size={18} /></button><button className="account-icon-button" onClick={onPrivacy} aria-pressed={privacy} aria-label={privacy ? 'إلغاء وضع الخصوصية' : 'تفعيل وضع الخصوصية'}>{privacy ? <Eye size={18}/> : <LockKeyhole size={18}/>}</button><button className="account-icon-button" onClick={() => setModal('account')} aria-label="إدارة الحساب"><Settings2 size={18}/></button></div>
     </div>
-  );
+    <section className="account-identity p-6 md:p-8">
+      <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_240px]">
+        <div className="flex items-center gap-5 min-w-0">
+          <div className="account-avatar shrink-0">{privacy ? <LockKeyhole size={32}/> : profile.avatar.startsWith('data:image/') ? <img src={profile.avatar} width="80" height="80" alt="الصورة الشخصية" className="w-full h-full object-cover rounded-2xl"/> : <span>{profile.avatar}</span>}</div>
+          <div className="min-w-0"><span className="account-badge"><span className="h-1.5 w-1.5 rounded-full bg-brand-400"/>{summary.days[6] && (summary.days[6].studyMinutes > 0 || summary.days[6].attempts > 0) ? 'منتظم اليوم' : 'جاهز لبداية جديدة'}</span><h3 className="text-2xl md:text-3xl font-display mt-3 font-semibold truncate">{privacy ? 'طالب Zakerly' : profile.name}</h3><p className="text-sm text-ink-muted mt-2">{privacy ? 'بياناتك الشخصية مخفية' : `${profile.subTrack} · دفعة 2027`}</p><p className="text-sm mt-4 text-ink-muted">الهدف الدراسي <span className="text-ink-strong block mt-1">{privacy ? '••••••' : prefs.studyGoal}</span></p></div>
+        </div>
+        <div className="account-focus"><p className="account-eyebrow flex items-center gap-2"><Sparkles size={15}/> تركيز اليوم</p><p className="text-lg font-semibold mt-4 break-words">{privacy ? '••••••' : prefs.focus || 'اختر أولوية واحدة'}</p><p className="text-xs text-ink-muted leading-6 mt-2">أولوية واحدة تستحق انتباهك الكامل.</p><button className="text-brand-300 text-xs font-bold mt-4 flex gap-2 items-center" onClick={edit}>تعديل الأولوية <ArrowUpLeft size={14}/></button></div>
+      </div>
+    </section>
+    <section className="account-panel p-5 md:p-6">
+      <div className="flex items-center justify-between gap-3"><div><h3 className="font-bold flex items-center gap-2"><Target size={18} className="text-brand-300"/>هدفك {prefs.goalPeriod === 'daily' ? 'اليومي' : 'الأسبوعي'}</h3><p className="text-ink-muted text-xs mt-2">{prefs.goalPeriod === 'daily' ? 'وقت مذاكرتك اليوم' : 'وقت مذاكرتك خلال آخر 7 أيام'} · يتحدث مع المؤقت</p></div><button onClick={edit} className="account-text-button">تعديل الهدف <Settings2 size={14}/></button></div>
+      <div className="flex justify-between items-end mt-6 mb-3"><p className="text-sm text-ink-muted"><strong className="text-ink-strong text-xl tabular-nums">{Math.floor(summary.goalDone)}</strong> / {prefs.goalMinutes} دقيقة</p><strong className="text-brand-300 text-xl tabular-nums">{summary.goalPercent}٪</strong></div>
+      <div className="account-progress" role="progressbar" aria-label="تقدم هدف المذاكرة" aria-valuenow={summary.goalPercent} aria-valuemin={0} aria-valuemax={100}><div style={{ width: `${summary.goalPercent}%` }}/></div>
+      <p className="text-xs text-ink-muted mt-3">{summary.goalPercent >= 100 ? 'أتممت هدفك، أحسنت! حافظ على وقت راحتك أيضًا.' : `متبقي ${Math.max(0, Math.ceil(prefs.goalMinutes - summary.goalDone))} دقيقة. جلسة واحدة قد تكون بداية الفرق.`}</p>
+    </section>
+    <section aria-label="إحصائيات المذاكرة" className="grid grid-cols-2 xl:grid-cols-4 gap-3">{stats.map(({ label, value, note, icon: Icon }) => <article key={label} className="account-panel p-5"><div className="flex justify-between items-center gap-2"><Icon size={18} className="text-brand-300"/><span className="text-ink-soft text-xs">إجمالي</span></div><p className="text-3xl font-semibold mt-5 tabular-nums">{value}</p><h3 className="text-sm font-semibold mt-2">{label}</h3><p className="text-ink-muted text-[11px] mt-2">{note}</p></article>)}</section>
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      <section className="account-panel p-6"><h3 className="font-bold">الاستمرارية تصنع الفرق</h3><div className="flex items-center gap-3 mt-5"><span className="account-icon-button"><Flame size={22}/></span><div><strong className="text-2xl">{summary.streak}</strong><span className="text-sm text-ink-muted mr-2">أيام متتالية</span><p className="text-xs text-ink-muted mt-1">أي مذاكرة أو تدريب يُحسب يومًا نشطًا</p></div></div><div className="border-t border-night-700/60 mt-5 pt-4"><div className="flex justify-between text-sm"><span>صحة بنك الأخطاء</span><strong className="text-brand-300">{summary.health === null ? 'بداية نظيفة' : `${summary.health}٪`}</strong></div><p className="text-xs text-ink-muted leading-6 mt-2">{data.mistakes.length ? `${summary.resolved} خطأ تمت معالجته من ${data.mistakes.length} · ${unresolved} بحاجة إلى مراجعة` : 'لا توجد أخطاء محفوظة بعد. ابدأ اختبارك الأول.'}</p></div></section>
+      <section className="account-panel p-6"><div className="flex justify-between"><h3 className="font-bold">نشاط الأسبوع</h3><span className="text-xs text-ink-muted">آخر 7 أيام</span></div><div className="grid grid-cols-7 gap-2 mt-6">{summary.days.map(d => <div key={d.key} className="text-center"><div className="account-day" data-active={d.studyMinutes > 0 || d.attempts > 0 || d.lessons > 0 || d.ideas > 0} title={`${d.key}: ${Math.floor(d.studyMinutes)} دقيقة، ${d.attempts} محاولة`}><span className="text-xs">{Math.floor(d.studyMinutes)}</span></div><span className="text-[10px] text-ink-muted block mt-2">{d.label}</span></div>)}</div><p className="text-xs text-ink-muted mt-5 flex items-center gap-2"><span className="h-2 w-2 rounded-sm bg-brand-400"/>نشاط مسجّل · الأرقام بالدقائق</p><p className="border-t border-night-700/60 pt-4 mt-4 text-sm leading-7">هذا الأسبوع: <strong className="text-brand-300">{(summary.weekMinutes / 60).toFixed(1)} ساعة</strong> مذاكرة، <strong>{summary.weekLessons} دروس</strong>، و<strong>{summary.days.filter(d => d.studyMinutes > 0 || d.attempts > 0 || d.lessons > 0 || d.ideas > 0).length} أيام</strong> نشطة.</p></section>
+    </div>
+    <section><div className="flex justify-between mb-4"><h3 className="font-bold">خطوتك التالية</h3><span className="text-xs text-ink-muted">اختصارات ذكية</span></div><div className="grid gap-3 md:grid-cols-3">{([{ tab: 'mistakes', title: 'راجع أخطاءك', note: `${unresolved} خطأ ينتظر المراجعة`, icon: CircleAlert }, { tab: 'ideas', title: 'ثبّت أفكارك', note: `${data.ideas.filter(i => !i.mastered).length} فكرة لتتقنها`, icon: Lightbulb }, { tab: 'timer', title: 'ابدأ جلسة تركيز', note: `${prefs.studyMinutes} دقيقة مذاكرة · ${prefs.restMinutes} راحة`, icon: Timer }] as const).map(({ tab, title, note, icon: Icon }) => <button key={tab} onClick={() => onTab(tab)} className="account-panel p-4 text-right flex gap-3 items-center account-shortcut"><Icon size={20} className="text-brand-300 shrink-0"/><div className="min-w-0 flex-1"><h4 className="text-sm font-semibold">{title}</h4><p className="text-xs text-ink-muted mt-2">{note}</p></div><ChevronLeft size={16} className="text-ink-muted shrink-0"/></button>)}</div></section>
+    <div className="grid gap-4 xl:grid-cols-2">
+      <section className="account-panel p-6"><h3 className="font-bold mb-5">آخر الأنشطة</h3>{privacy ? <p className="text-ink-muted text-sm">السجل مخفي في وضع الخصوصية.</p> : summary.activities.length ? <ol className="space-y-4">{summary.activities.map((a, i) => <li key={`${a.at}-${i}`} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 items-center"><div className="min-w-0 flex items-center gap-3"><span className="h-2 w-2 rounded-full bg-brand-400/60 shrink-0"/><p className="text-sm truncate" title={a.text}>{a.text}</p></div><time className="text-ink-muted text-[10px]" dateTime={new Date(a.at).toISOString()}>{new Date(a.at).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' })}</time></li>)}</ol> : <p className="text-sm text-ink-muted leading-7">لا توجد أنشطة بعد. أضف مهمة أو اختبر نفسك وسيظهر نشاطك هنا.</p>}</section>
+      <section className="account-panel p-6"><div className="flex justify-between items-center"><h3 className="font-bold">إعدادات المذاكرة</h3><button className="account-text-button" onClick={edit}>تخصيص <Settings2 size={14}/></button></div><div className="grid grid-cols-2 gap-4 mt-5"><div className="account-inset p-4"><p className="text-ink-muted text-xs">المذاكرة الافتراضية</p><p className="font-semibold mt-3">{prefs.studyMinutes} <span className="text-ink-muted text-xs">دقيقة</span></p></div><div className="account-inset p-4"><p className="text-ink-muted text-xs">الراحة الافتراضية</p><p className="font-semibold mt-3">{prefs.restMinutes} <span className="text-ink-muted text-xs">دقيقة</span></p></div></div><div className="mt-5 border-t border-night-700/60 pt-4 flex justify-between text-sm"><span className="text-ink-muted">المواد النشطة</span><span className="text-brand-300">{prefs.activeSubjects.includes('English') ? 'اللغة الإنجليزية' : 'لم تحدد مادة'}</span></div><p className="text-xs text-ink-muted mt-3">بقية المواد غير متاحة حاليًا.</p></section>
+    </div>
+    <section className="account-panel p-6"><div className="flex flex-wrap justify-between gap-3"><div><h3 className="font-bold flex items-center gap-2"><ShieldCheck size={18} className="text-brand-300"/>بياناتك، تحت سيطرتك</h3><p className="text-xs text-ink-muted mt-2">نسخة محلية لهذا {user ? 'الحساب' : 'الجهاز'} · {(bytes / 1024).toFixed(1)} كيلوبايت</p></div><span role="status" className="text-xs text-ink-muted flex items-center gap-2"><CheckCircle2 size={14} className="text-brand-300"/>{saveStatus || 'جارٍ التحقق من الحفظ…'}</span></div><div className="flex flex-wrap gap-3 mt-6"><Button className="account-text-button h-auto" variant="ghost" onClick={() => downloadBackup(data)}><Download size={16}/>تصدير نسخة JSON</Button><label className="account-text-button cursor-pointer"><Upload size={16}/>استيراد نسخة<input aria-label="استيراد نسخة JSON" type="file" accept=".json,application/json" className="sr-only" onChange={e => { const file = e.target.files?.[0]; if (file) void importFile(file); e.target.value = ''; }}/></label><Button variant="ghost" className="text-destructive h-auto" onClick={() => { setClearStep(1); setClearWord(''); setModal('clear'); }}><Trash2 size={16}/>مسح التخزين المحلي</Button></div><p className="text-xs text-ink-muted mt-4 leading-6">الخصوصية تخفي بياناتك على الشاشة فقط؛ ليست بديلًا لتسجيل الخروج. احتفظ بملف النسخة الاحتياطية في مكان آمن.</p>{notice && <p role="status" className="text-sm text-brand-300 mt-4">{notice}</p>}</section>
+    <footer className="text-xs text-ink-muted flex justify-between gap-3 pb-4"><span className="flex gap-2 items-center"><ShieldCheck size={14}/> مساحتك للتعلم، بلا مقارنة أو ضغط.</span><span dir="ltr">Zakerly</span></footer>
+    <Dialog open={modal !== null} onOpenChange={open => { if (!open) setModal(null); }}><DialogContent dir="rtl" className="account-modal bg-night-900 text-ink-strong border-night-700 rounded-2xl max-h-[90vh] overflow-y-auto w-[calc(100%-2rem)]">
+      <DialogTitle className="text-right pl-6">{modal === 'settings' ? 'خصّص خطة مذاكرتك' : modal === 'account' ? 'إدارة الحساب' : modal === 'import' ? 'معاينة النسخة الاحتياطية' : 'مسح التخزين المحلي'}</DialogTitle>
+      <DialogDescription className="text-right text-ink-muted leading-7">{modal === 'settings' ? 'اختر هدفًا واقعيًا وأولوية واحدة. الإعدادات الجديدة لا تقطع جلسة نشطة.' : modal === 'account' ? 'دخول باسم وكلمة مرور فقط. استعادة كلمة المرور من خلال مصطفى.' : modal === 'import' ? 'راجع المحتوى أولًا. لن يحدث الاستبدال إلا بعد موافقتك.' : user ? 'يُحذف مخزن الاسترداد المحلي لهذا الحساب فقط. لا يُحذف حسابك أو تقدمك المتصل.' : 'سيُمسح تقدم هذا الجهاز. سيبقى ملفك الشخصي لتبدأ من جديد.'}</DialogDescription>
+      {modal === 'account' && (user ? <><p className="text-brand-300 flex gap-2"><Check size={18}/>حسابك متصل</p><Button variant="outline" className="btn-ghost" onClick={() => void supabase.auth.signOut()}>تسجيل الخروج من الحساب</Button></> : <AccountButtons/>)}
+      {modal === 'settings' && <form className="space-y-4" onSubmit={e => { e.preventDefault(); if (!Number.isInteger(draft.goalMinutes) || draft.goalMinutes < 1 || draft.goalMinutes > 10080 || !Number.isInteger(draft.studyMinutes) || draft.studyMinutes < 1 || draft.studyMinutes > 240 || !Number.isInteger(draft.restMinutes) || draft.restMinutes < 1 || draft.restMinutes > 120) { setNotice('راجع المدد المدخلة.'); return; } update(draft); setModal(null); }}><label className="account-label">الهدف الدراسي الحالي<input className="input-field" maxLength={160} required value={draft.studyGoal} onChange={e => setDraft({ ...draft, studyGoal: e.target.value })}/></label><label className="account-label">تركيز اليوم<input className="input-field" maxLength={100} required value={draft.focus} onChange={e => setDraft({ ...draft, focus: e.target.value })}/></label><div className="flex gap-2" role="group" aria-label="فترة الهدف">{(['daily', 'weekly'] as const).map(p => <Button type="button" key={p} variant="outline" className="btn-ghost flex-1" aria-pressed={draft.goalPeriod === p} onClick={() => setDraft({ ...draft, goalPeriod: p })}>{p === 'daily' ? 'يومي' : 'أسبوعي'}</Button>)}</div><label className="account-label">هدف المذاكرة بالدقائق<input type="number" min={1} max={10080} required className="input-field" value={draft.goalMinutes} onChange={e => setDraft({ ...draft, goalMinutes: Number(e.target.value) })}/></label><div className="grid grid-cols-2 gap-3"><label className="account-label">مدة المذاكرة الافتراضية<input type="number" required min={1} max={240} className="input-field" value={draft.studyMinutes} onChange={e => setDraft({ ...draft, studyMinutes: Number(e.target.value) })}/></label><label className="account-label">مدة الراحة الافتراضية<input type="number" required min={1} max={120} className="input-field" value={draft.restMinutes} onChange={e => setDraft({ ...draft, restMinutes: Number(e.target.value) })}/></label></div><label className="flex items-center gap-3 text-sm"><input type="checkbox" checked={draft.activeSubjects.includes('English')} onChange={e => setDraft({ ...draft, activeSubjects: e.target.checked ? ['English'] : [] })}/>اللغة الإنجليزية مادة نشطة</label><Button type="submit" className="btn-primary w-full">حفظ الإعدادات</Button></form>}
+      {modal === 'import' && preview && <><div className="account-inset p-5 space-y-3 text-sm"><p>الاسم: {privacy ? 'مخفي' : preview.profile?.name ?? 'بدون ملف شخصي'}</p><p>{(preview.stats.studyMinutes / 60).toFixed(1)} ساعة مذاكرة · {preview.stats.quizScores.length} اختبار</p><p>{preview.mistakes.length} أخطاء · {preview.ideas.length} أفكار · {preview.tasks?.length ?? 0} مهام</p></div><p className="text-sm text-destructive">سيحل محتوى الملف محل تقدمك الحالي بالكامل{user ? ' ويُحفظ في حسابك المتصل' : ''}. يُفضل التصدير أولًا.</p><Button variant="outline" className="btn-ghost" onClick={() => downloadBackup(data)}>تصدير بياناتي الحالية أولًا</Button><Button className="btn-primary" onClick={() => { onReplace(preview); setModal(null); setPreview(null); setNotice('تم استبدال البيانات؛ راقب مؤشر الحفظ للتأكد.'); }}>تأكيد استبدال البيانات</Button></>}
+      {modal === 'clear' && (clearStep === 1 ? <><p className="text-sm text-ink-muted">ننصح بتصدير نسخة احتياطية قبل المتابعة.</p><Button variant="outline" className="btn-ghost" onClick={() => downloadBackup(data)}>تصدير قبل المسح</Button><Button variant="destructive" onClick={() => setClearStep(2)}>متابعة المسح</Button></> : <><label className="account-label">اكتب «مسح» للتأكيد النهائي<input className="input-field" value={clearWord} onChange={e => setClearWord(e.target.value)}/></label><Button variant="destructive" disabled={clearWord !== 'مسح'} onClick={() => { try { localStorage.removeItem(user ? `joker_account_${user.id}` : 'thanaweya_v1'); if (!user) onReplace({ ...defaultData(), profile }); setNotice(user ? 'تم مسح نسخة الاسترداد المحلية فقط. يُعاد إنشاؤها عند التغيير التالي.' : 'تم مسح تقدم الجهاز. يبدأ الحفظ التلقائي من جديد.'); setModal(null); } catch { setNotice('تعذر مسح التخزين المحلي. لم نحذف بياناتك.'); } }}>تأكيد المسح النهائي</Button></>)}
+    </DialogContent></Dialog>
+  </div>;
 }

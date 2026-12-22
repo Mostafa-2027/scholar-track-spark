@@ -41,14 +41,18 @@ type Step = "profile" | "app";
 export default function App({
   initialData,
   onData,
+  saveStatus,
 }: {
   initialData: AppData;
   onData?: (data: AppData) => void;
+  saveStatus?: string;
 }) {
   const { user } = useAccount();
   const [data, setData] = useState<AppData>(initialData);
   const [tab, setTab] = useState<Tab>("profile");
   const [donate, setDonate] = useState(false);
+  const [privacy, setPrivacy] = useState(false);
+  const [localSaveStatus, setLocalSaveStatus] = useState("جارٍ التحقق من الحفظ…");
   const [showWelcome, setShowWelcome] = useState(() => !!initialData.profile);
   const [step, setStep] = useState<Step>(() => (initialData.profile ? "app" : "profile"));
   const [celebration, setCelebration] = useState("");
@@ -63,7 +67,7 @@ export default function App({
 
   useEffect(() => {
     if (onData) onData(data);
-    else saveData(data);
+    else setLocalSaveStatus(saveData(data) ? "تم الحفظ على هذا الجهاز ✓" : "تعذر الحفظ على الجهاز؛ صدّر نسخة احتياطية.");
   }, [data, onData]);
   useEffect(() => {
     const level = proficiency(data).level;
@@ -179,34 +183,6 @@ export default function App({
   );
   const totalLessons = ENGLISH_TENSES.length + 1;
 
-  const exportBackup = () => {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `thanaweya-backup-${dayKey()}.json`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const importBackup = (file: File) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result)) as AppData;
-        if (!parsed || typeof parsed !== "object") return;
-        setData({
-          ...defaultData(),
-          ...parsed,
-          stats: { ...defaultData().stats, ...parsed.stats },
-        });
-      } catch {
-        /* ignore malformed backup */
-      }
-    };
-    reader.readAsText(file);
-  };
-
   if (step === "profile") {
     return (
       <ProfileSetup
@@ -228,7 +204,7 @@ export default function App({
   if (!profile) return null;
 
   return (
-    <div className="min-h-screen bg-night-950 text-ink-strong">
+    <div className={`min-h-screen bg-night-950 text-ink-strong ${tab === "profile" ? "account-shell" : ""}`} data-reading={!!data.accountPreferences?.readingMode && tab === "profile"}>
       <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
         <div className="absolute -right-40 top-20 h-96 w-96 rounded-full bg-brand-500/5 blur-3xl" />
         <div className="absolute -left-40 bottom-0 h-96 w-96 rounded-full bg-cyan-glow/5 blur-3xl" />
@@ -241,24 +217,24 @@ export default function App({
               <GraduationCap className="h-5 w-5 text-brand-300" />
             </div>
             <div>
-              <h1 className="font-display text-base font-bold leading-tight">مصطفى الجوكر 🦅</h1>
-              <p className="text-[11px] leading-tight text-ink-soft">علمي رياضة · دفعة 2027</p>
+              <h1 className="font-display text-base font-bold leading-tight">{tab === "profile" ? "Zakerly" : "مصطفى الجوكر 🦅"}</h1>
+              <p className="text-[11px] leading-tight text-ink-soft">{tab === "profile" ? "مساحة أهدأ، مذاكرة أفضل" : "علمي رياضة · دفعة 2027"}</p>
             </div>
           </div>
-          <div className="order-3 flex w-full items-center gap-2 rounded-xl border border-brand-400/20 bg-brand-500/10 px-3 py-2 text-xs font-bold text-brand-300 sm:order-none sm:mx-auto sm:w-auto">
+          {tab !== "profile" && <div className="order-3 flex w-full items-center gap-2 rounded-xl border border-brand-400/20 bg-brand-500/10 px-3 py-2 text-xs font-bold text-brand-300 sm:order-none sm:mx-auto sm:w-auto">
             <span className="relative flex">
               <BellRing className="h-4 w-4" />
               <span className="absolute -left-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-brand-300" />
             </span>
             <span>سيتم إضافة المواد الأخرى قريباً 🚀</span>
-          </div>
-          <span className="mr-auto rounded-full border border-night-700 bg-night-800/80 px-3 py-1.5 text-xs text-ink-muted sm:mr-0">
+          </div>}
+          {tab !== "profile" && !privacy && <span className="mr-auto rounded-full border border-night-700 bg-night-800/80 px-3 py-1.5 text-xs text-ink-muted sm:mr-0">
             {profile.name}
-          </span>
+          </span>}
         </div>
       </header>
 
-      {showWelcome && (
+      {showWelcome && !privacy && tab !== "profile" && (
         <div
           className="fixed left-1/2 top-24 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 animate-pop-in"
           role="status"
@@ -304,6 +280,7 @@ export default function App({
 
       <main className="relative mx-auto flex max-w-7xl flex-col gap-6 px-4 py-6 lg:flex-row">
         <Sidebar
+          compact={tab === "profile" || privacy}
           profile={profile}
           stats={data.stats}
           tab={tab}
@@ -325,58 +302,7 @@ export default function App({
         />
 
         <section className="min-w-0 flex-1">
-          {tab === "profile" && (
-            <>
-              <ProfileTab
-                profile={profile}
-                stats={data.stats}
-                doneCount={doneCount}
-                totalLessons={totalLessons}
-                mistakeCount={data.mistakes.filter((mistake) => !mistake.resolved).length}
-              />
-              <section className="mt-6 border-t border-night-700 py-5">
-                <h3 className="font-bold mb-3">{user ? "حسابك متصل ✓" : "اربط تقدمك بحسابك"}</h3>
-                {user ? (
-                  <Button
-                    variant="outline"
-                    className="btn-ghost h-auto"
-                    onClick={() => supabase.auth.signOut()}
-                  >
-                    تسجيل الخروج من الحساب
-                  </Button>
-                ) : (
-                  <AccountButtons />
-                )}
-              </section>
-              <section className="mt-6 border-t border-night-700 py-5">
-                <h3 className="font-bold mb-3">النسخ الاحتياطي</h3>
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" className="btn-ghost h-auto" onClick={exportBackup}>
-                    <Download />
-                    تصدير نسخة احتياطية
-                  </Button>
-                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-night-700 bg-night-800/60 px-4 py-2 text-sm font-bold text-ink-soft hover:bg-night-800">
-                    <Upload />
-                    استيراد نسخة
-                    <input
-                      type="file"
-                      accept="application/json"
-                      className="hidden"
-                      onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        if (file) importBackup(file);
-                        event.target.value = "";
-                      }}
-                    />
-                  </label>
-                </div>
-                <p className="mt-2 text-xs text-ink-soft">
-                  صدّر ملف يحتوي كل تقدمك (المهام، المراكمات، المفضلة، الإنجازات) واعمل له استيراد
-                  على أي جهاز.
-                </p>
-              </section>
-            </>
-          )}
+          {tab === "profile" && <ProfileTab data={data} mutate={mutate} onReplace={setData} onTab={setTab} saveStatus={saveStatus ?? localSaveStatus} privacy={privacy} onPrivacy={() => setPrivacy(value => !value)} />}
           {tab === "subjects" && <EnglishTab data={data} mutate={mutate} />}
           {tab === "mistakes" && (
             <MistakesTab

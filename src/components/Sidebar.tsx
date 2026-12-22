@@ -19,6 +19,7 @@ export type Tab =
   "profile" | "subjects" | "mistakes" | "ideas" | "timer" | "tasks" | "achievements";
 
 interface Props {
+  compact?: boolean;
   profile: Profile;
   stats: Stats;
   tab: Tab;
@@ -32,6 +33,7 @@ export const avg = (scores: number[]) =>
   scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
 
 export default function Sidebar({
+  compact = false,
   profile,
   stats,
   tab,
@@ -52,7 +54,7 @@ export default function Sidebar({
 
   return (
     <aside className="flex w-full shrink-0 flex-col gap-4 lg:w-72">
-      <button
+      {!compact && <button
         onClick={onDonate}
         className="group relative overflow-hidden rounded-2xl border border-destructive/30 bg-destructive/15 p-4 text-right shadow-lg transition-all duration-300 hover:-translate-y-0.5 hover:bg-destructive/20"
       >
@@ -63,7 +65,7 @@ export default function Sidebar({
             <div className="text-xs text-ink-muted">تبرع بسيط بيصنع فرقًا كبيرًا</div>
           </div>
         </div>
-      </button>
+      </button>}
 
       <nav
         className="card flex flex-row gap-1.5 overflow-x-auto p-3 lg:flex-col"
@@ -86,7 +88,7 @@ export default function Sidebar({
         ))}
       </nav>
 
-      <div className="card hidden p-5 animate-fade-in lg:block">
+      {!compact && <div className="card hidden p-5 animate-fade-in lg:block">
         <div className="mb-4 flex items-center gap-3">
           <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl border border-brand-400/25 bg-night-800 text-2xl">
             {profile.avatar.startsWith("data:") ? (
@@ -120,7 +122,7 @@ export default function Sidebar({
         <button onClick={onLogout} className="btn-ghost mt-5 w-full text-sm text-destructive">
           <LogOut className="h-4 w-4" /> تسجيل الخروج
         </button>
-      </div>
+      </div>}
     </aside>
   );
 }

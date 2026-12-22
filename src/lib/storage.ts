@@ -31,7 +31,9 @@ export function loadData(): AppData {
 export function saveData(data: AppData) {
   try {
     localStorage.setItem(KEY, JSON.stringify(data));
+    return true;
   } catch (e) {
     console.error('storage save failed', e);
+    return false;
   }
 }

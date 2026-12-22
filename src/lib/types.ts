@@ -98,6 +98,16 @@ export interface FavoriteCard {
 }
 
 export interface AppData {
+  accountPreferences?: {
+    goalPeriod: "daily" | "weekly";
+    goalMinutes: number;
+    studyGoal: string;
+    focus: string;
+    studyMinutes: number;
+    restMinutes: number;
+    activeSubjects: string[];
+    readingMode: boolean;
+  };
   profile: Profile | null;
   subjects: Record<string, SubjectData>;
   mistakes: WrongEntry[];

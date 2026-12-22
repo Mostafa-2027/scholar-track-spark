@@ -207,3 +207,50 @@
 *::-webkit-scrollbar-track { background: transparent; }
 *::-webkit-scrollbar-thumb { background: #1f3050; border-radius: 8px; }
 *::-webkit-scrollbar-thumb:hover { background: #2b4066; }
+
+/* A calm, scoped emerald surface for the account. */
+.account-shell, .account-dashboard, .account-modal {
+  --color-night-950: oklch(0.16 0.015 173);
+  --color-night-900: oklch(0.195 0.017 173);
+  --color-night-800: oklch(0.235 0.02 173);
+  --color-night-700: oklch(0.32 0.025 173);
+  --color-brand-300: oklch(0.82 0.115 166);
+  --color-brand-400: oklch(0.73 0.135 166);
+  --color-brand-500: oklch(0.65 0.135 166);
+  --color-ink-strong: oklch(0.95 0.008 166);
+  --color-ink-muted: oklch(0.72 0.02 166);
+  --color-ink-soft: oklch(0.65 0.02 166);
+  --account-glow: oklch(0.73 0.135 166 / 0.14);
+  --account-line: oklch(0.72 0.02 166 / 0.16);
+  --account-gradient: linear-gradient(110deg, oklch(0.25 0.04 166), oklch(0.205 0.025 166) 65%, var(--color-night-900));
+}
+.account-shell[data-reading="true"], .account-dashboard[data-reading="true"] {
+  --color-night-950: oklch(0.23 0.01 160);
+  --color-night-900: oklch(0.27 0.012 160);
+  --color-night-800: oklch(0.31 0.014 160);
+  --color-night-700: oklch(0.4 0.014 160);
+  --color-ink-muted: oklch(0.8 0.01 160);
+  --account-glow: transparent;
+  --account-gradient: linear-gradient(110deg, var(--color-night-800), var(--color-night-900));
+}
+.account-shell { background: var(--color-night-950); }
+.account-shell > .pointer-events-none { display: none; }
+.account-panel { border: 1px solid var(--account-line); border-radius: 18px; background: var(--color-night-900); }
+.account-identity { border: 1px solid var(--account-line); border-radius: 22px; background: var(--account-gradient); }
+.account-avatar { width: 84px; height: 84px; display: grid; place-items: center; font-size: 2.5rem; border-radius: 22px; border: 1px solid var(--account-line); background: var(--color-night-800); box-shadow: 0 0 44px 10px var(--account-glow); }
+.account-focus { padding: 20px; border-radius: 16px; border: 1px solid var(--account-line); background: var(--color-night-950); }
+.account-eyebrow { font-size: 11px; font-weight: 600; color: var(--color-brand-300); }
+.account-badge { display: inline-flex; align-items: center; gap: 7px; font-size: 10px; border-radius: 999px; border: 1px solid var(--account-line); padding: 4px 9px; color: var(--color-brand-300); background: var(--account-glow); }
+.account-icon-button { width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; border-radius: 11px; border: 1px solid var(--account-line); color: var(--color-brand-300); background: var(--color-night-900); }
+.account-icon-button[aria-pressed="true"] { background: var(--account-glow); border-color: var(--color-brand-400); }
+.account-text-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 12px; color: var(--color-brand-300); border: 1px solid var(--account-line); border-radius: 10px; padding: 9px 12px; background: var(--color-night-800); }
+.account-progress { height: 9px; border-radius: 999px; overflow: hidden; background: var(--color-night-800); }
+.account-progress > div { height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--color-brand-500), var(--color-brand-300)); transition: width 400ms ease; }
+.account-inset, .account-day { background: var(--color-night-800); border-radius: 12px; border: 1px solid var(--account-line); }
+.account-day { height: 48px; display: grid; place-items: center; color: var(--color-ink-muted); }
+.account-day[data-active="true"] { background: var(--account-glow); border-color: var(--color-brand-500); color: var(--color-brand-300); }
+.account-shortcut { transition: border-color 150ms; }
+.account-shortcut:hover { border-color: var(--color-brand-400); }
+.account-label { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--color-ink-muted); }
+.account-dashboard button:focus-visible, .account-modal button:focus-visible, .account-dashboard input:focus-visible { outline: 2px solid var(--color-brand-300); outline-offset: 4px; }
+@media (prefers-reduced-motion: reduce) { .account-progress > div { transition: none; } }
